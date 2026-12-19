@@ -1,0 +1,33 @@
+# Local design review and working briefs
+/A/
+/B/
+/C/
+/Drone_SmartScout_Design_Spec_v*.md
+/SmartDroneScout Review.pdf
+
+# Workstation and private development files
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+.npmrc
+/.codex/
+/.agents/
+/AGENTS.md
+/.idea/
+/.vscode/
+
+# Dependencies, builds and test recordings
+node_modules/
+.svelte-kit/
+/build/
+/dist/
+/coverage/
+/playwright-report/
+/test-results/
+/blob-report/
+*.log
