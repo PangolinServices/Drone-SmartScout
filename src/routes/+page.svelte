@@ -146,17 +146,29 @@
       window.removeEventListener('beforeprint', recheckBeforePrint);
     };
   });
-  async function move(to: Screen, anchor = '') {
+  async function move(to: Screen, anchor = '', align: ScrollLogicalPosition = 'center', restoreScroll?: number) {
     if (menu) menu.open = false;
     screen = to;
     message = '';
     focus = '';
     confirmDelete = '';
     await tick();
+    if (restoreScroll !== undefined) window.scrollTo(0, restoreScroll);
     const dest = document.getElementById(anchor || 'panel');
     dest?.focus({ preventScroll: true });
-    if (anchor) dest?.scrollIntoView({ block: 'center' });
-    else window.scrollTo(0, 0);
+    if (anchor && dest) {
+      if (restoreScroll !== undefined) {
+        // Keep the saved scroll only when both the choice and its focus ring fit.
+        const { left, top, width, bottom } = dest.getBoundingClientRect();
+        const { outlineWidth, outlineOffset } = getComputedStyle(dest);
+        const ring = Math.max(0, parseFloat(outlineWidth) + parseFloat(outlineOffset));
+        const x = left + width / 2;
+        if (top >= ring && bottom + ring <= window.innerHeight &&
+            dest.contains(document.elementFromPoint(x, top + 1)) &&
+            dest.contains(document.elementFromPoint(x, bottom - 1))) return;
+      }
+      dest.scrollIntoView({ block: align });
+    } else if (restoreScroll === undefined) window.scrollTo(0, 0);
   }
   function edit() {
     planner.cancel();
@@ -192,7 +204,7 @@
     slow = failRoute = '';
     last = '';
     planner = new Planner(brief, ++revision, () => (planner = planner), restrictions[brief.place]);
-    move('select');
+    move('select', 'results-heading', 'nearest');
   }
   function setRestriction(place: string, value: SiteRestriction, flightOnly = false) {
     try {
@@ -230,6 +242,25 @@
   function tryGround() {
     find({ ...brief, aerial: false, assisted: false, flight: null });
   }
+  function fitSelectionDock(node: HTMLDivElement) {
+    if (!window.ResizeObserver) return;
+    const viewport = window.visualViewport;
+    function fit() {
+      const height = Math.min(window.innerHeight, viewport?.height ?? window.innerHeight);
+      // Leave room beneath a centered 44px control and its focus outline.
+      node.classList.toggle('fits-viewport', node.getBoundingClientRect().height + 32 <= height / 2);
+    }
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    window.addEventListener('resize', fit);
+    viewport?.addEventListener('resize', fit);
+    fit();
+    return { destroy() {
+      observer.disconnect();
+      window.removeEventListener('resize', fit);
+      viewport?.removeEventListener('resize', fit);
+    } };
+  }
   function toggle(id: string) {
     last = id;
     if (selected.includes(id)) selected = selected.filter((x) => x !== id);
@@ -251,11 +282,9 @@
     failRoute = '';
     move('compare');
   }
-  async function change() {
+  function change() {
     planner.cancel();
-    await move('select');
-    window.scrollTo(0, scroll);
-    if (last) document.getElementById('idea-' + last)?.focus({ preventScroll: true });
+    move('select', last ? 'idea-' + last : 'results-heading', 'center', scroll);
   }
   function open(idea: Idea, r: Result, play: boolean, fieldView = false) {
     if (recommendationBlock(brief, restrictions[brief.place]) || !r.shots.length || (fieldView && (brief.aerial || r.status !== 'Eligible'))) return;
@@ -294,8 +323,10 @@
       if (guide?.key === g.key) guide = { ...guide, key: '', savedAt: '' };
     }
   }
+  const saveFailure = 'Save failed. Print a copy for offline use.';
   async function save() {
     if (!guide || guide.key || saving || recommendationBlock(guide.brief, restrictions[guide.brief.place])) return;
+    if (message === saveFailure) message = '';
     saving = true;
     const original = guide;
     try {
@@ -308,7 +339,7 @@
       }
       await refresh();
     } catch {
-      message = 'Save failed. Print a copy for offline use.';
+      message = saveFailure;
     } finally {
       saving = false;
     }
@@ -413,7 +444,7 @@
   {/if}
   <div id="panel" tabindex="-1">
     {#if screen === 'explore'}
-      <a href="/world" style="display:inline-block;margin-bottom:12px">Choose a worldwide location →</a>
+      <a href="/world" style="display:inline-block;margin-bottom:12px">Choose a worldwide location →</a> · <a href="/world?lang=pl" lang="pl">Atlas świata po polsku →</a>
       {#key revision}<Explore bind:brief openTime={editingDeparture} find={() => find()} />{/key}
       <Restrictions place={brief.place} restriction={restrictions[brief.place]} submit={reportSite} />
     {:else if screen === 'saved'}
@@ -471,7 +502,11 @@
         />
       {/key}{/if}
     {:else}
-      <h1>{screen === 'select' ? 'Choose up to 3 ideas' : heading}</h1>
+      {#if screen === 'select'}
+        <h1 id="results-heading" tabindex="-1">Choose up to 3 ideas</h1>
+      {:else}
+        <h1>{heading}</h1>
+      {/if}
       <div class="spread">
         <strong>{brief.place}</strong><button class="link" on:click={edit}>Edit brief</button>
       </div>
@@ -563,7 +598,7 @@
               >
             </details>
           {/if}
-          <div class="dock">
+          <div class="dock" use:fitSelectionDock>
             <div class="spread">
               <strong aria-live="polite">{selected.length} of 3</strong>
               {#if selected.length}<button class="link" on:click={() => (selected = [])}
