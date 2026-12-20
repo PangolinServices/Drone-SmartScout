@@ -5,7 +5,7 @@ const copy = {
   "starting": ["Loading map tools. Planning requires JavaScript.", "Ładowanie narzędzi mapy. Do planowania potrzebny jest JavaScript."],
   "title": ["World location study", "Atlas lokalizacji"],
   "description": ["Pick a worldwide location and distinguish mapped walking from a rough planning estimate.", "Wybierz miejsce na świecie i sprawdź, czy spacer opiera się na mapie, czy tylko na przybliżeniu."],
-  "back": ["← Back to Explore", "← Wróć do planera (po angielsku)"],
+  "back": ["← Back to Explore", "← Wróć do planera"],
   "brand": ["Field atlas", "Atlas terenowy"],
   "language": ["World study language", "Język atlasu"],
   "changePins": ["← Change pins", "← Zmień punkty"],

@@ -141,7 +141,7 @@
 </svelte:head>
 <div class="world" lang={lang}>
   <header>
-    <a href="/">{t('back')}</a>
+    <a href={lang==='pl'?'/?lang=pl':'/'}>{t('back')}</a>
     <span>Drone SmartScout <b>/</b> {t('brand')}</span>
     <div role="group" aria-label={t('language')} class="language">
       <button disabled={!ready} lang="en" aria-pressed={lang==='en'} on:click={()=>chooseLanguage('en')}>English</button>

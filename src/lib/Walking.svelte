@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { compareText, type BriefLanguage, numberText, walkText } from './compare-language';
+  export let lang: BriefLanguage = 'en';
+  $: tr = (value: string) => compareText(lang,value);
+  import { briefDate } from './brief-language';
   import type { Walk, Observation } from './walking';
   export let walk: Walk;
   export let date: string;
@@ -7,69 +11,68 @@
   let checked = walk.report?.checked ?? '';
   let checkedDate = walk.report?.date ?? date;
   let times = { ...walk.report?.times };
-  const coords = (point: number[]) => point.map((n) => n.toFixed(5)).join(', ');
+  const coords = (point: number[], locale: BriefLanguage) => locale==='pl' ? point.map(n=>numberText(n,locale,5)).join('; ') : point.map(n=>n.toFixed(5)).join(', ');
 </script>
 
-<section aria-label="Mapped walk">
-  <strong>Mapped walk · {walk.city ?? 'Kraków'}</strong>
-  <p>Start · {walk.start} ({coords(walk.legs[0].points[0])})</p>
+<section aria-label={tr('Mapped walk')}>
+  <strong>{tr('Mapped walk')} · {walk.city ?? 'Kraków'}</strong>
+  <p>{tr('Start')} · {walkText(lang,walk.start)} ({coords(walk.legs[0].points[0],lang)})</p>
   {#each walk.legs as leg}
     <div class="leg">
-      <strong>{leg.label}</strong>
+      <strong>{walkText(lang,leg.label)}</strong>
       <span
-        >{leg.metres} m · {leg.estimate} min estimated{leg.observed != null
-          ? ' · ' + leg.observed + ' observed'
+        >{leg.metres} m · {numberText(leg.estimate,lang)} {lang==='pl'?'min (szacunek)':'min estimated'}{leg.observed != null
+          ? ' · ' + (lang==='pl'?numberText(leg.observed,lang)+' min (obserwacja)':leg.observed+' observed')
           : ''}</span
       >
-      <b>{leg.minutes} min budget</b>
+      <b>{numberText(leg.minutes,lang)} {lang==='pl'?'min w planie':'min budget'}</b>
       {#if leg.key === 'first' || leg.key === 'direct'}
-        <small>{coords(leg.points[leg.points.length - 1])}</small>
+        <small>{coords(leg.points[leg.points.length - 1],lang)}</small>
       {/if}
     </div>
   {/each}
-  <p>Finish · {walk.end}</p>
+  <p>{tr('Finish')} · {walkText(lang,walk.end)}</p>
   <small
-    >Map snapshot {walk.revision} ·
+    >{tr('Map snapshot')} {walk.revision} ·
     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer"
       >© OpenStreetMap contributors</a
-    > · ODbL 1.0. {walk.city === 'Krynica Morska' ? 'Paving estimated at 60 m/min; soft sand at 40 m/min. Neither pace was field measured.' : 'Estimate at 60 m/min.'} Allow the slower time rounded up. Shared sections use the slower
-    report. No live closure feed or verified sightlines.</small
+    > · ODbL 1.0. {walk.city === 'Krynica Morska' ? tr('Paving estimated at 60 m/min; soft sand at 40 m/min. Neither pace was field measured.') : tr('Estimate at 60 m/min.')} {tr('Allow the slower time rounded up. Shared sections use the slower report. No live closure feed or verified sightlines.')}</small
   >
   {#if walk.report}
     <p>
-      Scout report · {walk.report.access === 'closed' ? 'closed or private' : walk.report.access} · {walk
+      {tr('Scout report')} · {tr(walk.report.access === 'closed' ? 'closed or private' : walk.report.access)} · {walk
         .report.checked
-        ? (walk.reportDate || (date === '2026-12-19' ? date : 'Unknown report date')) + ' ' + walk.report.checked + ' Warsaw time.'
-        : 'Time unknown.'}
-      {#if Number.isFinite(walk.age) && walk.age >= 0}{walk.age} min before departure.{/if}
+        ? (walk.reportDate || date==='2026-12-19' ? (lang==='pl'?briefDate(walk.reportDate || date,lang):walk.reportDate || date) : tr('Unknown report date')) + ' ' + walk.report.checked + (lang==='pl'?' czasu warszawskiego.':' Warsaw time.')
+        : tr('Time unknown.')}
+      {#if Number.isFinite(walk.age) && walk.age >= 0}{numberText(walk.age,lang)} {lang==='pl'?'min przed wyjściem.':'min before departure.'}{/if}
     </p>
   {/if}
   {#if observe}
     <details open={!walk.report}>
-      <summary>{walk.report ? 'Revise access and times' : 'Add a scout report'}</summary>
+      <summary>{walk.report ? tr('Revise access and times') : tr('Add a scout report')}</summary>
       <form on:submit|preventDefault={() => observe?.({ access, checked, date: checkedDate, times })}>
         <label
-          >Paths and viewpoints on this route
+          >{tr('Paths and viewpoints on this route')}
           <select bind:value={access}>
-            <option value="unknown">Access unknown</option>
-            <option value="open">All open on foot</option>
-            <option value="closed">Closed or private section</option>
+            <option value="unknown">{tr('Access unknown')}</option>
+            <option value="open">{tr('All open on foot')}</option>
+            <option value="closed">{tr('Closed or private section')}</option>
           </select>
         </label>
         <label
-          >Report date <input type="date" required={access === 'open'} bind:value={checkedDate} />
+          >{tr('Report date')} <input type="date" required={access === 'open'} bind:value={checkedDate} />
         </label>
         <label
-          >Checked at · Warsaw time
+          >{tr('Checked at · Warsaw time')}
           <input type="time" required={access === 'open'} bind:value={checked} />
         </label>
-        <small>Report what you observed within 60 minutes before departure. For a test replay, enter synthetic times only.</small
+        <small>{tr('Report what you observed within 60 minutes before departure. For a test replay, enter synthetic times only.')}</small
         >
         <details>
-          <summary>Observed walks in minutes (optional)</summary>
+          <summary>{tr('Observed walks in minutes (optional)')}</summary>
           {#each walk.legs as leg}
             <label
-              >{leg.label}<input
+              >{walkText(lang,leg.label)}<input
                 type="number"
                 min="0.01"
                 step="any"
@@ -78,7 +81,7 @@
             >
           {/each}
         </details>
-        <button>Recheck this walk</button>
+        <button>{tr('Recheck this walk')}</button>
       </form>
     </details>
   {/if}

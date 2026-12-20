@@ -3,6 +3,7 @@
     type Brief,
     aircraft,
     example,
+    builtInBriefLanguage,
     field,
     initialBrief,
     needsFixtureReview,
@@ -12,14 +13,18 @@
   } from './brief';
 
   import { outingWindow } from './local-time';
+  import { briefDate, briefWords, defaultBriefText, polishExample, type BriefCopy, type BriefLanguage } from './brief-language';
+  export let lang: BriefLanguage = 'en';
+  export let ready = false;
+  $: t = (key: BriefCopy, values: Record<string, string|number> = {}) => briefWords(lang, key, values);
   export let brief: Brief;
   export let openTime = false;
   export let find: () => void;
   let form = false;
   let review = false;
   let conflicts: Partial<Brief> = {};
-  let notice = '';
-  let locationNote = '';
+  let notice: BriefCopy | '' = '';
+  let locationNote: BriefCopy | '' = '';
   let editor: HTMLTextAreaElement;
   const icons = {
     text: 'M4 5h16M4 12h10M4 19h14',
@@ -34,20 +39,27 @@
   };
   $: mini = brief.model === 'Mini 3 Pro';
   $: suggestion = /mini 3 pro/i.test(brief.prompt) && !mini;
-  $: date =
-    brief.date && Number.isFinite(Date.parse(brief.date))
-      ? new Date(brief.date).toLocaleDateString('en-GB', {
-          weekday: 'short',
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          timeZone: 'UTC',
-        })
-      : 'Choose date';
+  $: date = briefDate(brief.date, lang);
+  const fields: Partial<Record<keyof Brief, BriefCopy>> = {
+    place:'start', date:'date', start:'startTime', end:'endTime', walk:'walkLimit',
+    total:'availableTime', target:'filmLength', returnTrip:'includeReturn', hidden:'hidden', mood:'mood',
+  };
+  function valueShown(value: unknown, key: keyof Brief, locale: BriefLanguage) {
+    if (locale === 'en') return String(value);
+    if (typeof value === 'boolean') return briefWords(locale, value ? 'yes' : 'no');
+    if (typeof value === 'number') return new Intl.NumberFormat('pl-PL').format(value);
+    if (key === 'date') return briefDate(String(value), locale);
+    if (key === 'place' && value === field) return briefWords(locale, 'fieldDisplay');
+    return String(value);
+  }
   $: differences = Object.keys(conflicts) as (keyof Brief)[];
   const mark = (key: keyof Brief) => {
     brief.manual = [...new Set([...(brief.manual ?? []), key])];
   };
+  function editCreativeField(key: 'mood' | 'subject', value: string) {
+    brief = { ...brief, [key]: value };
+    mark(key);
+  }
   function edit(prompt: string) {
     review = false;
     const next = reconcile(brief, prompt, conflicts);
@@ -57,7 +69,7 @@
   }
   function reset() {
     review = false;
-    brief = initialBrief(brief.place === coast || brief.demo === 'coast' ? 'coast' : brief.demo === 'mapped' ? 'mapped' : 'krakow');
+    brief = initialBrief(brief.place === coast || brief.demo === 'coast' ? 'coast' : brief.demo === 'mapped' ? 'mapped' : 'krakow', lang);
     conflicts = {};
     locationNote = notice = '';
     editor.focus();
@@ -65,28 +77,28 @@
   function toggleAerial(value: boolean) {
     brief = { ...aircraft(brief, 'Generic'), aerial: value, flight: null };
     notice = value
-      ? 'Generic profile · no assumed flight time.'
-      : 'Ground shots only. Aircraft settings cleared.';
+      ? 'aerialGeneric'
+      : 'groundCleared';
   }
   function profile(model: string) {
     brief = aircraft(brief, model);
-    notice = 'Profile changed. Flight estimates and shot style reset.';
+    notice = 'profileChanged';
   }
   function locate() {
     const fail = () =>
-      (locationNote = 'Location unavailable. Search by place instead. Your brief is unchanged.');
+      (locationNote = 'locationUnavailable');
     if (!navigator.geolocation) return fail();
-    locationNote = 'Checking location on this device…';
+    locationNote = 'locating';
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         // Only offer the demo anchor. Never retain device coordinates.
         const close =
           Math.abs(coords.latitude - 50.06) < 0.1 && Math.abs(coords.longitude - 19.94) < 0.15;
         locationNote = close
-          ? 'Near Kraków. Select Rynek Główny to use the example start.'
+          ? 'nearKrakow'
           : Math.abs(coords.latitude - 54.3866) < 0.02 && Math.abs(coords.longitude - 19.4452) < 0.03
-            ? 'Near Krynica Morska. Select the Wejście 24 example start; this does not route from your device.'
-          : 'No nearby fixture. Choose a sample location instead.';
+            ? 'nearCoast'
+          : 'noNearby';
       },
       fail,
       { timeout: 8000 },
@@ -99,43 +111,43 @@
       if (Object.keys(conflicts).length) return;
     }
     if (differences.length) {
-      notice = 'Resolve the proposed changes before continuing.';
+      notice = 'resolveChanges';
       return;
     }
     if (![square, field, coast].includes(brief.place)) {
       notice =
-        'Choose a supported start: Rynek Główny, Krynica Morska (Wejście 24), or the fictional field.';
+        'supportedStart';
       return;
     }
     if (isMapped(brief) && ![coast, square].includes(brief.place)) {
-      notice = 'Mapped walks are available at Rynek Główny and Krynica Morska. For the fictional field, choose a separate sample.';
+      notice = 'mappedField';
       return;
     }
     if (isMapped(brief) && !outingWindow(brief)) {
-      notice = 'Choose a valid same-day Warsaw window (2000–2099). Start and end must exist once; avoid the repeated or skipped hour when clocks change.';
+      notice = 'warsawWindow';
       return;
     }
     if (!isMapped(brief) && brief.date !== '2026-12-19') {
       notice =
-        'Only 19 December 2026 has simulated light and access data. Edit the date to continue.';
+        'simulatedDate';
       return;
     }
     if (brief.start >= brief.end) {
-      notice = 'Choose an end time after the start.';
+      notice = 'endAfterStart';
       return;
     }
     if (brief.aerial && brief.place !== field) {
       notice =
-        'Only the fictional field has an aerial study. Change the start or turn off aerial shots.';
+        'aerialStart';
       return;
     }
     if (![15, 30].includes(brief.target)) {
       notice =
-        'Select a 15-second film or the 30-second arch example. Other lengths are unavailable in this demo.';
+        'durationSupport';
       return;
     }
     if (brief.place === field && brief.target !== 15) {
-      notice = 'The red sail study supports a 15-second film only.';
+      notice = 'sailLength';
       return;
     }
     if (!useSample && needsFixtureReview(brief.prompt)) {
@@ -151,48 +163,49 @@
   <svg aria-hidden="true" viewBox="0 0 24 24"><path d={icons[name]} /></svg>
 {/snippet}
 
-<form on:submit|preventDefault={(e) => submit(e.submitter?.getAttribute('value') === 'sample')}>
+<form on:submit|preventDefault={(e) => {if(ready)submit(e.submitter?.getAttribute('value') === 'sample');}}>
+  <fieldset class="brief-fields" disabled={!ready}>
   {#if brief.place === coast}
-    <p><strong>Krynica Morska · Mapped walk</strong><br />Start at the mapped footway for Wejście 24 on Janusza Korczaka. This is a fixed example start, not a route from an arbitrary pin. The route crosses from paving to sand. A scout must check access, conditions and sightlines.</p>
+    <p><strong>{t('coastTitle')}</strong><br />{t('coastIntro')}</p>
   {:else if isMapped(brief) && brief.place === square}
     <p>
-      <strong>Kraków · Mapped walks</strong><br />Start at the west entrance to the Rynek passage.
-      Mapped paths and offline daylight estimates. Access needs a scout report. Viewpoints and film ideas are illustrative.
+      <strong>{t('krakowTitle')}</strong><br />{t('krakowIntro')}
     </p>
   {/if}
-  <h1>What would you like to capture<span>?</span></h1>
+  <h1>{t('heading')}<span>?</span></h1>
   <div class="modes">
     <button type="button" aria-pressed={!form} on:click={() => (form = false)}
-      >{@render icon('text')} Describe it</button
+      >{@render icon('text')} {t('describe')}</button
     >
     <button type="button" aria-pressed={form} on:click={() => (form = true)}
-      >{@render icon('preferences')} Choose preferences</button
+      >{@render icon('preferences')} {t('preferences')}</button
     >
   </div>
   <div class="prompt">
-    <label for="prompt">Your brief</label>
-    <button class="link" type="button" on:click={reset}>Try this example</button>
+    <label for="prompt">{t('brief')}</label>
+    <button class="link" type="button" on:click={reset}>{t('tryExample')}</button>
   </div>
   <textarea
     id="prompt"
     bind:this={editor}
     rows={form ? 2 : 5}
-    placeholder={example}
+    lang={builtInBriefLanguage(brief.prompt) ?? lang}
+    placeholder={lang==='pl' ? polishExample : example}
     value={brief.prompt}
     on:change={(e) => edit(e.currentTarget.value)}
   ></textarea>
   {#if differences.length}
     <div class="review" role="status">
-      <strong>Use the new values?</strong>
+      <strong>{t('confirmChanges')}</strong>
       {#each differences as key}
-        <p>{key} · current {String(brief[key])} → proposed {String(conflicts[key])}</p>
+        <p>{t('changes',{field:lang==='pl' && fields[key] ? t(fields[key]!) : key, before:valueShown(brief[key],key,lang), after:key==='mood' ? defaultBriefText(String(conflicts[key]),lang) : valueShown(conflicts[key],key,lang)})}</p>
       {/each}
       <button
         type="button"
         on:click={() => {
           conflicts = {};
           notice = '';
-        }}>Keep current</button
+        }}>{t('keepCurrent')}</button
       >
       <button
         type="button"
@@ -200,26 +213,28 @@
           brief = { ...brief, ...conflicts };
           conflicts = {};
           notice = '';
-        }}>Use proposed</button
+        }}>{t('useProposed')}</button
       >
     </div>
   {/if}
   {#if form}
     <div class="fields">
-      <label>Mood<input bind:value={brief.mood} on:change={() => mark('mood')} /></label>
-      <label>Subject<input bind:value={brief.subject} /></label>
+      <label>{t('mood')}<input value={defaultBriefText(brief.mood,lang,brief.manual?.includes('mood'))}
+        on:input={(e)=>editCreativeField('mood',e.currentTarget.value)} /></label>
+      <label>{t('subject')}<input value={defaultBriefText(brief.subject,lang,brief.manual?.includes('subject'))}
+        on:input={(e)=>editCreativeField('subject',e.currentTarget.value)} /></label>
       <label
-        >Equipment<select bind:value={brief.equipment}>
-          <option>Phone or camera</option><option>Phone</option><option>Camera</option>
+        >{t('equipment')}<select bind:value={brief.equipment}>
+          <option value="Phone or camera">{t('phoneOrCamera')}</option><option value="Phone">{t('phone')}</option><option value="Camera">{t('camera')}</option>
         </select></label
       >
     </div>
   {/if}
   <details open={form}>
-    <summary>{@render icon('place')}<strong>{brief.place || 'Choose a start'}</strong></summary>
+    <summary>{@render icon('place')}<strong>{brief.place === field ? t('fieldDisplay') : brief.place || t('chooseStart')}</strong></summary>
     <div class="fields">
       <label
-        >Start
+        >{t('start')}
         <input
           type="search"
           list="places"
@@ -232,7 +247,7 @@
         />
       </label>
       <datalist id="places"
-        ><option value={square}></option><option value={field}></option><option value={coast}></option></datalist
+        ><option value={square}></option><option value={field} label={t('fieldDisplay')}></option><option value={coast}></option></datalist
       >
       <div class="choices">
         {#each [square, coast, field] as place}
@@ -242,25 +257,25 @@
             on:click={() => {
               brief.place = place;
               mark('place');
-            }}>{place}</button
+            }}>{place===field?t('fieldDisplay'):place}</button
           >
         {/each}
       </div>
-      <button type="button" on:click={locate}>Use my location</button>
+      <button type="button" on:click={locate}>{t('deviceLocation')}</button>
       <small role="status"
-        >{locationNote ||
-          'Checks for a nearby example only. Coordinates stay on this device.'}</small
+        >{locationNote ? t(locationNote) :
+          t('devicePrivacy')}</small
       >
     </div>
   </details>
   <details open={form || openTime}>
     <summary
       >{@render icon('date')}
-      <div><strong>{date} · {brief.start}–{brief.end}</strong> local</div></summary
+      <div><strong>{date} · {brief.start}–{brief.end}</strong> {t('local')}</div></summary
     >
     <div class="fields">
       <label
-        >Date<input
+        >{t('date')}<input
           type="date"
           required
           bind:value={brief.date}
@@ -269,7 +284,7 @@
       >
       <div class="pair">
         <label
-          >Start time<input id="outing-start"
+          >{t('startTime')}<input id="outing-start"
             type="time"
             required
             bind:value={brief.start}
@@ -277,7 +292,7 @@
           /></label
         >
         <label
-          >End time<input
+          >{t('endTime')}<input
             type="time"
             required
             bind:value={brief.end}
@@ -286,18 +301,18 @@
         >
       </div>
       <small>{isMapped(brief)
-        ? 'Europe/Warsaw · same-day starts and deadlines. Sunlight estimates cannot see local shade or weather.'
-        : 'Europe/Warsaw · simulated outing from 08:00 to 08:45 on 19 December 2026.'}</small>
+        ? t('mappedTime')
+        : t('fixtureTime')}</small>
     </div>
   </details>
   <details open={form}>
     <summary
       >{@render icon('walk')}
-      <div><strong>Within {brief.walk ?? '…'} min on foot</strong> from start</div></summary
+      <div><strong>{t('within',{n:brief.walk??'…'})}</strong> {t('fromStart')}</div></summary
     >
     <div class="fields">
       <label
-        >Walking limit (min)<input
+        >{t('walkLimit')}<input
           type="number"
           min="0"
           required
@@ -305,22 +320,22 @@
           on:change={() => mark('walk')}
         /></label
       >
-      <small>One-way walk from the start to each stop separately.</small>
+      <small>{t('walkHelp')}</small>
     </div>
   </details>
   <details open={form}>
     <summary
       >{@render icon('time')}
       <div>
-        <strong>{brief.total ?? '…'} min total</strong>
-        {brief.returnTrip ? 'including return' : 'one way'}{brief.target !== 15
-          ? ' · ' + brief.target + 's film'
+        <strong>{t('totalTime',{n:brief.total??'…'})}</strong>
+        {brief.returnTrip ? t('inclReturn') : t('oneWay')}{brief.target !== 15
+          ? t('targetSuffix',{n:brief.target})
           : ''}
       </div></summary
     >
     <div class="fields">
       <label
-        >Time available (min)<input
+        >{t('availableTime')}<input
           type="number"
           min="1"
           required
@@ -333,11 +348,11 @@
           type="checkbox"
           bind:checked={brief.returnTrip}
           on:change={() => mark('returnTrip')}
-        />Include return</label
+        />{t('includeReturn')}</label
       >
-      {#if !brief.returnTrip}<small>End at the final filming stop of the chosen idea.</small>{/if}
+      {#if !brief.returnTrip}<small>{t('lastStop')}</small>{/if}
       <label
-        >Finished film length (seconds)<input
+        >{t('filmLength')}<input
           type="number"
           required
           min="1"
@@ -345,16 +360,16 @@
           on:change={() => mark('target')}
         /></label
       >
-      <small>Examples cover 15 seconds or 30 seconds for the arch.</small>
+      <small>{t('exampleLength')}</small>
     </div>
   </details>
   <label class="gem">
     {@render icon('gem')}
-    <div><strong>Hidden Gems</strong><small>Show an angle tip for each sample idea.</small></div>
+    <div><strong>{t('hidden')}</strong><small>{t('hiddenHelp')}</small></div>
     <input
       type="checkbox"
       role="switch"
-      aria-label="Hidden Gems"
+      aria-label={t('hidden')}
       bind:checked={brief.hidden}
       on:change={() => mark('hidden')}
     />
@@ -364,7 +379,7 @@
       type="checkbox"
       checked={brief.aerial}
       on:change={(e) => toggleAerial(e.currentTarget.checked)}
-    />Include aerial shots</label
+    />{t('aerial')}</label
   >
   {#if suggestion}
     <button
@@ -373,30 +388,30 @@
       on:click={() => {
         brief.aerial = true;
         profile('Mini 3 Pro');
-      }}>Use my Mini 3 Pro</button
+      }}>{t('useMini')}</button
     >
   {/if}
   {#if brief.aerial}
     <div class="fields aircraft">
       {#if brief.place !== field}
-        <p>Aerial studies are only available at the fictional field.</p>
+        <p>{t('aerialFictionOnly')}</p>
         <button
           type="button"
           on:click={() => {
             brief.place = field;
             mark('place');
-          }}>Use fictional field</button
+          }}>{t('useField')}</button
         >
       {/if}
       <label
-        >Drone
+        >{t('drone')}
         <select value={brief.model} on:change={(e) => profile(e.currentTarget.value)}>
-          <option>Generic</option><option value="Mini 3 Pro">DJI Mini 3 Pro</option>
+          <option value="Generic">{t('generic')}</option><option value="Mini 3 Pro">DJI Mini 3 Pro</option>
         </select>
       </label>
       {#if !mini}
         <label
-          >Other model (optional)<input
+          >{t('otherModel')}<input
             bind:value={brief.otherModel}
             on:change={() => {
               brief.endurance = null;
@@ -404,26 +419,24 @@
           /></label
         >
         <small
-          >Generic · recording formats, tracking and sensing unconfirmed. Assisted modes
-          unavailable.</small
+          >{t('genericInfo')}</small
         >
       {/if}
       <label
-        >Shot style
+        >{t('shotStyle')}
         <select bind:value={brief.assisted}>
-          <option value={false}>Manual</option>
+          <option value={false}>{t('manual')}</option>
           <option value={true} disabled={!mini || (!brief.circle && !brief.dronie)}
-            >Partly autonomous</option
+            >{t('assisted')}</option
           >
         </select>
       </label>
       {#if mini}
-        <small>You start and supervise each shot in your drone app.</small>
+        <small>{t('pilotControls')}</small>
         <details>
-          <summary>Features · simulated profile</summary>
+          <summary>{t('simulatedFeatures')}</summary>
           <p>
-            Supported in this example · DJI Fly, MP4, 16:9 landscape, 4K at 30 fps. Subject
-            recognition is unconfirmed. No sideways obstacle detection during QuickShots.
+            {t('miniProfile')}
           </p>
           <label class="check"
             ><input
@@ -432,7 +445,7 @@
               on:change={(e) => {
                 if (!e.currentTarget.checked && !brief.circle) brief.assisted = false;
               }}
-            />Dronie · distance</label
+            />{t('dronie')}</label
           >
           <label class="check"
             ><input
@@ -441,51 +454,50 @@
               on:change={(e) => {
                 if (!e.currentTarget.checked && !brief.dronie) brief.assisted = false;
               }}
-            />Circle · direction</label
+            />{t('circle')}</label
           >
           <small
-            >Other moves unconfirmed for this story. App and firmware limits require pilot review.</small
+            >{t('otherModes')}</small
           >
           <a
             target="_blank"
             rel="noreferrer"
             href="https://dl.djicdn.com/downloads/DJI_Mini_3_Pro/UM/20240105/DJI_Mini_3_Pro_User_Manual_v1.6_EN.pdf#page=26"
-            >DJI manual v1.6 · p. 25</a
+            >{t('djiManual')}</a
           >
-          <small>Example profile dated 18 Dec 2026.</small>
+          <small>{t('profileDate')}</small>
         </details>
       {/if}
       <label
-        >Battery type
+        >{t('batteryType')}
         <select
           bind:value={brief.packType}
           on:change={() => {
             brief.endurance = brief.reserve = brief.recovery = null;
-            notice = 'Battery estimates cleared.';
+            notice = 'batteryReset';
           }}
         >
-          <option>Unknown</option><option>Standard</option><option>Other</option>
+          <option value="Unknown">{t('unknown')}</option><option value="Standard">{t('standard')}</option><option value="Other">{t('other')}</option>
         </select>
       </label>
-      <label>Usable packs<input type="number" required min="1" bind:value={brief.packs} /></label>
+      <label>{t('batteryCount')}<input type="number" required min="1" bind:value={brief.packs} /></label>
       <small
-        >One continuous sequence on one pack. Values below are estimates in minutes, never
-        recommended margins.</small
+        >{t('oneBattery')}</small
       >
       <label
-        >Flight time per battery before reserve<input
+        >{t('batteryTime')}<input
           type="number"
           min="1"
           bind:value={brief.endurance}
         /></label
       >
-      {#if brief.endurance == null}<small>Flight time unknown</small>{/if}
+      {#if brief.endurance == null}<small>{t('flightUnknown')}</small>{/if}
       <div class="pair">
-        <label>Reserve<input type="number" min="0" bind:value={brief.reserve} /></label>
-        <label>Recovery<input type="number" min="0" bind:value={brief.recovery} /></label>
+        <label>{t('reserve')}<input type="number" min="0" bind:value={brief.reserve} /></label>
+        <label>{t('recovery')}<input type="number" min="0" bind:value={brief.recovery} /></label>
       </div>
       <label
-        >Intended flight including recovery<input
+        >{t('intendedFlight')}<input
           type="number"
           min="1"
           bind:value={brief.flight}
@@ -494,32 +506,32 @@
     </div>
   {/if}
   <div aria-live="polite">
-    {#if notice}<p class="review">{notice}</p>{/if}
+    {#if notice}<p class="review">{t(notice)}</p>{/if}
   </div>
   {#if review}
     <p class="review" role="status">
-      Only the displayed sample is available for this wording. Use {brief.place} on {date}, {brief.start}–{brief.end}
-      Europe/Warsaw? Your text stays in the brief. The demo uses the limits shown above.
+      {t('unsupportedPrompt',{place:brief.place===field?t('fieldDisplay'):brief.place,date,start:brief.start,end:brief.end})}
     </p>
-    <button type="submit" value="sample" class="primary">Use displayed sample</button>
+    <button type="submit" value="sample" class="primary">{t('useDisplayed')}</button>
     <button
       type="button"
       class="link"
       on:click={() => {
         review = false;
         editor.focus();
-      }}>Edit wording</button
+      }}>{t('editWording')}</button
     >
   {:else}
-    <button type="submit" class="primary">Find shots {@render icon('arrow')}</button>
+    <button type="submit" class="primary">{t('findShots')} {@render icon('arrow')}</button>
   {/if}
   <small class="note"
-    >Local examples only. Check the fields before continuing. Other wording is kept as creative
-    notes.</small
+    >{t('sampleLimit')}</small
   >
+  </fieldset>
 </form>
 
 <style>
+  .brief-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
   form {
     font-size: 1rem;
     color: #14274a;
@@ -529,6 +541,7 @@
     margin: 0 0 0.58em;
     line-height: 1.04;
     letter-spacing: -0.043em;
+    overflow-wrap: anywhere;
   }
   h1 span,
   svg {

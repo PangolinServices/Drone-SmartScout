@@ -1,6 +1,9 @@
 <script lang="ts">
   import { flushSync, onMount, tick } from 'svelte';
   import { dev } from '$app/env';
+  import { replaceState } from '$app/navigation';
+  import { page } from '$app/state';
+  import { briefLanguage, briefLink, briefWords, type BriefCopy, type BriefLanguage } from '../lib/brief-language';
   import { initialBrief, field, square, coast, isMapped, type Brief } from '../lib/brief';
   import { discover, Planner, type Idea, type Result } from '../lib/planner';
   import { listPlans, savePlan, removePlan, type Guide } from '../lib/saved';
@@ -9,6 +12,9 @@
   import Card from '../lib/Card.svelte';
   import GuideView from '../lib/Guide.svelte';
   import Restrictions from '../lib/Restrictions.svelte';
+  import { compareSourceLang, numberText } from '../lib/compare-language';
+  import { fieldText, savedStamp } from '../lib/field-language';
+  import { briefDate } from '../lib/brief-language';
   import { parseRestrictions, recommendationBlock, restrictionKey, updateRestriction, type RestrictionBook, type SiteRestriction } from '../lib/recommendations';
   import './style.css';
 
@@ -26,6 +32,17 @@
     blocked: 'Prohibited area',
   };
   type Screen = 'explore' | 'select' | 'compare' | 'film' | 'field' | 'saved';
+  let lang: BriefLanguage = 'en', ready = false;
+  $: tr = (value: string) => fieldText(lang,value);
+  $: briefText = (key: BriefCopy) => briefWords(lang, key);
+  function chooseBriefLanguage(choice: BriefLanguage) {
+    if (!ready || lang === choice) return;
+    const url = new URL(location.href);
+    if (choice === 'pl') url.searchParams.set('lang', choice);
+    else url.searchParams.delete('lang');
+    replaceState(url, page.state);
+    lang = choice;
+  }
   let screen: Screen = 'explore',
     demo = '',
     revision = 0;
@@ -65,10 +82,10 @@
   $: answers = planner.results;
   $: eligible = answers.filter((r) => r.status === 'Eligible').length;
   $: heading = planner.busy
-    ? 'Checking your ideas'
+    ? tr('Checking your ideas')
     : eligible === selected.length
-      ? ['', 'Your film plan', 'Two ways to film', 'Three ways to film'][eligible]
-      : answers.map((r) => r.id + ' · ' + r.status).join(' / ');
+      ? tr(['', 'Your film plan', 'Two ways to film', 'Three ways to film'][eligible])
+      : answers.map((r) => r.id + ' · ' + tr(r.status)).join(' / ');
   $: rows = sort ? [...ideas].sort((a, b) => a.first - b.first) : ideas;
   $: shown =
     ruling || guideRuling ? [] : screen === 'select'
@@ -76,6 +93,12 @@
       : screen === 'compare'
         ? ideas.filter((i) => selected.includes(i.id))
         : [];
+  const guideNotices = ['Local storage unavailable. Print your guide before leaving.', 'Could not save on this device. Print a copy.', 'Save failed. Print a copy for offline use.', 'Could not delete the saved plan.'];
+  let libraryMessage = '';
+  const briefNotices = new Map<string, BriefCopy>(
+    (['reportSaved', 'reportUnavailable', 'reportUnreadable', 'fixtureInvalid'] as const)
+      .map(key => [briefWords('en', key), key]),
+  );
   async function refresh() {
     try {
       library = (await listPlans()).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
@@ -84,9 +107,11 @@
     }
   }
   onMount(() => {
-    const name = new URLSearchParams(location.search).get('demo') ?? '';
+    const query = new URLSearchParams(location.search);
+    const name = query.get('demo') ?? '';
+    lang = briefLanguage(query.get('lang'));
     demo = Object.hasOwn(demos, name) ? name : '';
-    brief = initialBrief(demo);
+    brief = initialBrief(demo, lang);
     try {
       storedRestrictions = parseRestrictions(localStorage.getItem(restrictionKey));
       restrictions = effectiveRestrictions();
@@ -127,6 +152,7 @@
     refresh();
     const network = () => (offline = !navigator.onLine);
     network();
+    ready = true;
     window.addEventListener('offline', network);
     window.addEventListener('online', network);
     if (!dev && 'serviceWorker' in navigator) {
@@ -177,7 +203,7 @@
     move('explore');
   }
   function reset() {
-    brief = initialBrief(demo);
+    brief = initialBrief(demo, lang);
     revision++;
     edit();
     planner = new Planner(brief, revision);
@@ -204,7 +230,8 @@
     slow = failRoute = '';
     last = '';
     planner = new Planner(brief, ++revision, () => (planner = planner), restrictions[brief.place]);
-    move('select', 'results-heading', 'nearest');
+    // Center the focused result heading so its outline stays visible on short screens.
+    move('select', 'results-heading', 'center');
   }
   function setRestriction(place: string, value: SiteRestriction, flightOnly = false) {
     try {
@@ -352,14 +379,29 @@
   function saved() {
     planner.cancel();
     guide = undefined;
-    move('saved');
+    libraryMessage = '';
+    move('saved', 'saved-heading');
     refresh();
+  }
+  async function selectDelete(key: string) {
+    confirmDelete = key;
+    libraryMessage = '';
+    await tick();
+    document.getElementById('confirm-delete-'+key)?.focus();
+  }
+  async function cancelDelete(key: string) {
+    confirmDelete = '';
+    await tick();
+    document.getElementById('delete-'+key)?.focus();
   }
   async function erase(key: string) {
     try {
       await removePlan(key);
       confirmDelete = '';
       await refresh();
+      libraryMessage = 'Plan deleted.';
+      await tick();
+      document.getElementById('saved-heading')?.focus();
     } catch {
       message = 'Could not delete the saved plan.';
     }
@@ -369,12 +411,12 @@
 <svelte:head
   ><title
     >Drone SmartScout by Pangolin Services · {screen === 'explore'
-      ? 'Explore'
+      ? (lang === 'pl' ? 'Formularz planowania' : 'Explore')
       : screen === 'compare'
         ? heading
         : screen === 'saved'
-          ? 'Saved plans'
-          : (guide?.idea.title ?? 'Choose ideas')}</title
+          ? tr('Saved plans')
+          : (guide ? tr(guide.idea.title) : tr('Choose up to 3 ideas'))}</title
   ></svelte:head
 >
 <svelte:window
@@ -391,46 +433,53 @@
     if (!menu.contains(e.target as Node)) menu.open = false;
   }}
 />
-<header>
-  <button class="brand" on:click={edit} aria-label="Drone SmartScout by Pangolin Services">
+<header lang={lang}>
+  <button disabled={!ready} class="brand" on:click={edit} aria-label="Drone SmartScout by Pangolin Services">
     <img src="/mark.svg" alt="" width="44" height="44" />
-    <span>Drone SmartScout<small>by Pangolin Services</small></span>
+    <span>Drone SmartScout<small>{tr('by Pangolin Services')}</small></span>
   </button>
-  <nav aria-label="Project">
+  <nav aria-label={tr('Project')}>
     <details class="examples" bind:this={menu}>
-      <summary>Sample data</summary>
+      <summary>{tr('Sample data')}</summary>
       <div>
-        <strong>Local examples</strong>
+        <strong>{tr('Local examples')}</strong>
         {#each Object.entries(demos) as [key, title]}
-          <a data-sveltekit-reload href={'/?demo=' + key}>{title}</a>
+          <a data-sveltekit-reload href={briefLink('/',lang,key)}>{tr(title)}</a>
         {/each}
         <button
           class="link"
+          disabled={!ready}
           on:click={(e) => {
             e.currentTarget.closest('details')?.removeAttribute('open');
             reset();
-          }}>Reset demo</button
+          }}>{tr('Reset demo')}</button>
         >
         <small
-          >Marcin Zaranski · Pangolin Services · Design B illustrations from the project archive.
-          MIT for original code.</small
+          >{tr('Marcin Zaranski · Pangolin Services · Design B illustrations from the project archive. MIT for original code.')}</small
         >
       </div>
     </details>
-    <span class="equipment">{display.aerial ? 'Aerial study' : 'Ground shots'}</span>
-    <button class="link saved" on:click={saved}
-      >Saved{library.length ? ' (' + library.length + ')' : ''}</button
+    <span class="equipment">{tr(display.aerial ? 'Aerial study' : 'Ground shots')}</span>
+    <button disabled={!ready} class="link saved" on:click={saved}
+      aria-label={lang==='pl' ? ('Zapisane plany' + (library.length ? ' (' + library.length + ')' : '')) : undefined}
+      >{lang==='pl'?'Zapisane':'Saved'}{library.length ? ' (' + library.length + ')' : ''}</button
     >
   </nav>
 </header>
-{#if offline}<div role="status" class="notice">Offline · Recheck conditions before reuse</div>{/if}
-{#if message}<div role="alert" class="notice">{message}</div>{/if}
+{#if offline}<div role="status" class="notice" lang={lang}>{briefText('offline')}</div>{/if}
+{#if message}
+  {@const localized = briefNotices.get(message)}
+  {@const guideNotice = guideNotices.includes(message)}
+  <div role="alert" class="notice" lang={localized || guideNotice ? lang : 'en'}>{localized ? briefText(localized) : guideNotice ? tr(message) : message}</div>
+{/if}
 <main class:explore={screen === 'explore' && !ruling} class:single={screen === 'saved' || Boolean(guideRuling) || Boolean(ruling)}>
   {#if screen !== 'saved' && !ruling && !guideRuling}
     <Atlas
       field={display.place === field}
       coastal={display.place === coast}
       explore={screen === 'explore'}
+      {ready}
+      lang={lang}
       ideas={shown}
       result={guide?.result}
       {focus}
@@ -442,25 +491,36 @@
       }}
     />
   {/if}
-  <div id="panel" tabindex="-1">
+  <div id="panel" tabindex="-1" lang={lang}>
+      <div class="brief-language" role="group" aria-label={screen==='explore'?briefText('language'):tr('Display language')}>
+        <button type="button" disabled={!ready} lang="en" aria-pressed={lang==='en'} on:click={()=>chooseBriefLanguage('en')}>English</button>
+        <button type="button" disabled={!ready} lang="pl" aria-pressed={lang==='pl'} on:click={()=>chooseBriefLanguage('pl')}>Polski</button>
+      </div>
     {#if screen === 'explore'}
-      <a href="/world" style="display:inline-block;margin-bottom:12px">Choose a worldwide location →</a> · <a href="/world?lang=pl" lang="pl">Atlas świata po polsku →</a>
-      {#key revision}<Explore bind:brief openTime={editingDeparture} find={() => find()} />{/key}
-      <Restrictions place={brief.place} restriction={restrictions[brief.place]} submit={reportSite} />
+      {#if lang === 'pl'}<p class="brief-locale-note">{briefText('coverage')}</p>{/if}
+      <a href={briefLink('/world',lang)} style="display:inline-block;margin-bottom:12px">{briefText('worldChoose')}</a>
+      {#if lang === 'en'} · <a href="/world?lang=pl" lang="pl">Atlas świata po polsku →</a>{/if}
+      {#if !ready}<p class="brief-locale-note" role="status"><span lang="en">{briefWords('en','starting')}</span> <span lang="pl">{briefWords('pl','starting')}</span></p>{/if}
+      {#key revision}<Explore bind:brief {lang} {ready} openTime={editingDeparture} find={() => find()} />{/key}
+      <Restrictions place={brief.place} restriction={restrictions[brief.place]} submit={reportSite} {lang} {ready} />
     {:else if screen === 'saved'}
-      <button class="link" on:click={edit}>Back to Explore</button>
-      <h1>Saved on this device</h1>
-      <p>These are local snapshots. Browser storage can be cleared. Print a copy for the field.</p>
-      {#if !library.length}<p>No saved plans yet.</p>{/if}
+      <button class="link" on:click={edit}>{tr('Back to Explore')}</button>
+      <h1 id="saved-heading" tabindex="-1">{lang==='pl' ? tr('Saved library title') : 'Saved on this device'}</h1>
+      <p>{tr('These are local snapshots. Browser storage can be cleared. Print a copy for the field.')}</p>
+      <details>
+        <summary>{tr('Practice and offline storage')}</summary>
+        <p>{tr('A saved guide is a local snapshot, not an access, weather or airspace update. Recheck conditions and local restrictions before use.')}</p>
+        <p>{tr('Saved timestamp uses the device clock.')}</p>
+      </details>
+      <p role="status">{tr(libraryMessage)}</p>
+      {#if !library.length}<p>{tr('No saved plans yet.')}</p>{/if}
       {#each library as item (item.key)}
         {@const blocked = recommendationBlock(item.brief, restrictions[item.brief.place])}
         <section class="box">
-          {#if blocked}<h2>Saved recommendation withheld</h2><p>{blocked.reason}</p>{:else}
-          <h2>{item.idea.title}</h2>
+          {#if blocked}<h2>{tr('Saved recommendation withheld')}</h2><p lang={compareSourceLang(lang,blocked.reason)}>{tr(blocked.reason)}</p>{:else}
+          <h2>{tr(item.idea.title)}</h2>
           <p>
-            {item.result.status} · {item.brief.place} · Saved {new Date(
-              item.savedAt,
-            ).toLocaleString()}
+            {tr(item.result.status)} · {item.brief.place} · {tr('Saved')} {savedStamp(item.savedAt,lang)}
           </p>
           {/if}
           <div class="actions">
@@ -471,26 +531,27 @@
                 autoplay = false;
                 fromLibrary = true;
                 move(!item.brief.aerial && item.result.status === 'Eligible' ? 'field' : 'film');
-              }}>{!item.brief.aerial && item.result.status === 'Eligible' ? 'Open field guide' : 'Open study'}</button
+              }}>{tr(!item.brief.aerial && item.result.status === 'Eligible' ? 'Open field guide' : 'Open study')}</button
             >{/if}
             {#if confirmDelete === item.key}
-              <button on:click={() => erase(item.key)}>Confirm delete</button><button
-                on:click={() => (confirmDelete = '')}>Cancel</button
+              <button id={'confirm-delete-'+item.key} on:click={() => erase(item.key)}>{tr('Confirm delete')}</button><button
+                on:click={() => cancelDelete(item.key)}>{tr('Cancel')}</button
               >
-            {:else}<button class="link" on:click={() => (confirmDelete = item.key)}>Delete</button
+            {:else}<button id={'delete-'+item.key} class="link" on:click={() => selectDelete(item.key)}>{tr('Delete')}</button
               >{/if}
           </div>
         </section>
       {/each}
     {:else if guide}
       <button class="link" on:click={back}
-        >{fromLibrary ? 'Back to saved' : 'Back to comparison'}</button
+        >{tr(fromLibrary ? 'Back to saved' : 'Back to comparison')}</button
       >
-      {#if guideRuling}<h1>Saved recommendation withheld</h1><p>{guideRuling.reason}</p>{:else}
+      {#if guideRuling}<h1>{tr('Saved recommendation withheld')}</h1><p lang={compareSourceLang(lang,guideRuling.reason)}>{tr(guideRuling.reason)}</p>{:else}
       {#key screen + guide.idea.id}
         <GuideView
           g={guide}
           fieldView={screen === 'field'}
+          {lang}
           {autoplay}
           {offline}
           {cached}
@@ -503,45 +564,42 @@
       {/key}{/if}
     {:else}
       {#if screen === 'select'}
-        <h1 id="results-heading" tabindex="-1">Choose up to 3 ideas</h1>
+        <h1 id="results-heading" tabindex="-1">{tr('Choose up to 3 ideas')}</h1>
       {:else}
         <h1>{heading}</h1>
       {/if}
       <div class="spread">
-        <strong>{brief.place}</strong><button class="link" on:click={edit}>Edit brief</button>
+        <strong>{brief.place}</strong><button class="link" on:click={edit}>{tr('Edit brief')}</button>
       </div>
       <div class="context">
-        {isMapped(brief) ? brief.date : '19 Dec 2026'} · {brief.start}–{brief.end} Europe/Warsaw<br />Within {brief.walk} min on foot · {brief.total}
-        min {brief.returnTrip ? 'including return' : 'one-way'} · {brief.target} sec film
+        {lang === 'pl' ? briefDate(brief.date, lang) : isMapped(brief) ? brief.date : '19 Dec 2026'} · {brief.start}–{brief.end} Europe/Warsaw<br />
+        {lang==='pl' ? `Do ${numberText(brief.walk,lang)} min pieszo · ${numberText(brief.total,lang)} min ${brief.returnTrip?'z powrotem':'bez powrotu'} · film ${brief.target} s`
+          : `Within ${brief.walk} min on foot · ${brief.total} min ${brief.returnTrip ? 'including return' : 'one-way'} · ${brief.target} sec film`}
       </div>
       {#if screen === 'select'}
-        <Restrictions place={brief.place} restriction={restrictions[brief.place]} submit={reportSite} />
+        <Restrictions place={brief.place} restriction={restrictions[brief.place]} submit={reportSite} {lang} />
         {#if ruling}
-          <h2>{ruling.kind === 'site' ? 'Recommendations withheld' : 'Aerial recommendations withheld'}</h2>
-          <p>{ruling.reason}</p>
-          {#if ruling.kind === 'aerial'}<button on:click={tryGround}>Try ground shots</button>
-            <p>Separate ground access, site rules and photography restrictions still apply.</p>{/if}
+          <h2>{ruling.kind === 'site' ? tr('Recommendations withheld') : tr('Aerial recommendations withheld')}</h2>
+          <p lang={compareSourceLang(lang,ruling.reason)}>{tr(ruling.reason)}</p>
+          {#if ruling.kind === 'aerial'}<button on:click={tryGround}>{tr('Try ground shots')}</button>
+            <p>{tr('Separate ground access, site rules and photography restrictions still apply.')}</p>{/if}
         {:else if !ideas.length}
-          <h2>No matches</h2>
+          <h2>{tr('No matches')}</h2>
           <p>
-            {brief.place === coast ? 'Try the 15-second coastal idea with at least four minutes from the start to the first stop. Additional stops are checked after you choose.' : isMapped(brief)
-              ? 'Try the mapped Kraków example with a walk of at least one minute.'
+            {brief.place === coast ? tr('Try the 15-second coastal idea with at least four minutes from the start to the first stop. Additional stops are checked after you choose.') : isMapped(brief)
+              ? tr('Try the mapped Kraków example with a walk of at least one minute.')
               : brief.walk < 2
-                ? 'The nearest first stop needs a 2-minute walk.'
-                : 'Try the Kraków example with a 15-second film and a five-minute walk.'}
+                ? tr('The nearest first stop needs a 2-minute walk.')
+                : tr('Try the Kraków example with a 15-second film and a five-minute walk.')}
           </p>
         {:else}
           {#if isMapped(brief)}
-            <p>
-              Mapped walks · Access unknown. Confirm an idea to inspect the route and enter a scout
-              report. Sunlight is calculated after confirmation; subjects are illustrative.
+            <p>{tr('Mapped walks · Access unknown. Confirm an idea to inspect the route and enter a scout report. Sunlight is calculated after confirmation; subjects are illustrative.')}
             </p>
-          {:else}<p>
-              We’ll check timing and light, then make a sample film and shot list for each idea you
-              choose.
+          {:else}<p>{tr('We’ll check timing and light, then make a sample film and shot list for each idea you choose.')}
             </p>{/if}
           {#if ideas.length > 1}<button class="link" on:click={() => (sort = !sort)}
-              >{sort ? 'Original order' : 'Shortest walk first'}</button
+              >{sort ? tr('Original order') : tr('Shortest walk first')}</button
             >{/if}
           {#each rows as idea (idea.id)}
             <label
@@ -554,13 +612,13 @@
             >
               <span class="key">{idea.id}</span>
               <span
-                ><strong>{idea.title}</strong><span>{idea.story}</span>
+                ><strong>{tr(idea.title)}</strong><span>{tr(idea.story)}</span>
                 <small
-                  >{brief.aerial ? 'Aerial requested' : brief.equipment} · About {idea.first} min on foot</small
+                  >{brief.aerial ? tr('Aerial requested') : tr(brief.equipment)} · {lang==='pl' ? `Około ${idea.first} min pieszo` : `About ${idea.first} min on foot`}</small
                 >
-                <small>{idea.condition}</small>
+                <small>{tr(idea.condition)}</small>
                 {#if brief.hidden}<small
-                    >Angle tip · {{
+                    >{tr('Angle tip')} · {tr({
                       A: 'Follow a single slat into the street.',
                       B: 'Use the curve as a frame inside the frame.',
                       C: 'Let the sky appear below your feet.',
@@ -568,13 +626,13 @@
                       P: 'Find the same diagonal in two different surfaces.',
                       K: 'Let the paving line become a ripple in sand.',
                       S: 'Match the seam to the edge of the sail.',
-                    }[idea.id]}</small
+                    }[idea.id] ?? '')}</small
                   >{/if}</span
               >
               <input
                 id={'idea-' + idea.id}
                 type="checkbox"
-                aria-label={idea.id + ' · ' + idea.title}
+                aria-label={idea.id + ' · ' + tr(idea.title)}
                 checked={selected.includes(idea.id)}
                 disabled={selected.length >= 3 && !selected.includes(idea.id)}
                 on:change={() => toggle(idea.id)}
@@ -583,16 +641,16 @@
           {/each}
           {#if demo}
             <details>
-              <summary>Demo controls</summary>
+              <summary>{tr('Demo controls')}</summary>
               <label
-                >Slow result <select bind:value={slow}
-                  ><option value="">None</option>{#each ideas as i}<option>{i.id}</option
+                >{tr('Slow result')} <select bind:value={slow}
+                  ><option value="">{tr('None')}</option>{#each ideas as i}<option>{i.id}</option
                     >{/each}</select
                 ></label
               >
               <label
-                >Fail route once <select bind:value={failRoute}
-                  ><option value="">None</option>{#each ideas as i}<option>{i.id}</option
+                >{tr('Fail route once')} <select bind:value={failRoute}
+                  ><option value="">{tr('None')}</option>{#each ideas as i}<option>{i.id}</option
                     >{/each}</select
                 ></label
               >
@@ -600,43 +658,45 @@
           {/if}
           <div class="dock" use:fitSelectionDock>
             <div class="spread">
-              <strong aria-live="polite">{selected.length} of 3</strong>
+              <strong aria-live="polite">{selected.length} {lang === 'pl' ? 'z' : 'of'} 3</strong>
               {#if selected.length}<button class="link" on:click={() => (selected = [])}
-                  >Clear selection</button
-                >{:else}Choose at least one idea.{/if}
+                  >{tr('Clear selection')}</button
+                >{:else}{tr('Choose at least one idea.')}{/if}
             </div>
-            {#if selected.length === 3}<small>Remove one idea to choose another.</small>{/if}
+            {#if selected.length === 3}<small>{tr('Remove one idea to choose another.')}</small>{/if}
             <div class="picks">
               {#each selected as id}<button
-                  title={ideas.find((i) => i.id === id)?.title}
-                  aria-label={'Remove ' + id}
+                  title={tr(ideas.find((i) => i.id === id)?.title ?? '')}
+                  aria-label={(lang==='pl'?'Usuń ':'Remove ') + id}
                   on:click={() => toggle(id)}
-                  >{id} · {ideas.find((i) => i.id === id)?.title} ×</button
+                  >{id} · {tr(ideas.find((i) => i.id === id)?.title ?? '')} ×</button
                 >{/each}
             </div>
             <button class="primary" disabled={!selected.length || planner.busy} on:click={confirm}
               >{selected.length === 1
-                ? 'Analyse 1 idea'
+                ? tr('Analyse 1 idea')
                 : selected.length
-                  ? 'Analyse & compare (' + selected.length + ')'
-                  : 'Analyse & compare'}</button
+                  ? tr('Analyse & compare') + ' (' + selected.length + ')'
+                  : tr('Analyse & compare')}</button
             >
           </div>
         {/if}
       {:else}
         <div class="spread">
           <span role="status"
-            >{answers.length} of {selected.length} checked · {answers.filter((r) => r.sample)
-              .length} samples ready</span
+            >{lang === 'pl'
+              ? `Sprawdzono ${answers.length} z ${selected.length} · gotowe próbki: ${answers.filter((r)=>r.sample).length}`
+              : `${answers.length} of ${selected.length} checked · ${answers.filter((r)=>r.sample).length} samples ready`}</span
           >
           <button class="link" on:click={change}
-            >{planner.busy ? 'Cancel' : 'Change selection'}</button
+            >{planner.busy ? tr('Cancel') : tr('Change selection')}</button
           >
         </div>
         {#each selected as id (id)}
           {@const idea = ideas.find((i) => i.id === id)!}
           {@const result = answers.find((r) => r.id === id)}
           <Card
+            {lang}
             {idea}
             {brief}
             {result}
@@ -656,8 +716,8 @@
     {/if}
     {#if demo && screen !== 'saved'}
       <details class="trace">
-        <summary>Demo trace</summary><output
-          >{planner.trace.join(' · ') || 'No detailed work'}</output
+        <summary >{tr('Demo trace')}</summary><output
+          >{planner.trace.join(' · ') || tr('No detailed work')}</output
         >
       </details>
     {/if}
