@@ -1,3 +1,4 @@
+import { minute } from './local-time';
 import type { Brief } from './brief';
 import type { Idea, Result } from './planner';
 
@@ -24,8 +25,8 @@ function localMinutes(time: string) {
 // event. Only an explicit tick of the demo clock consumes elapsed minutes.
 export function remaining(g: Guide) {
   const { result: r, brief: b } = g;
-  const start = Math.max(480, localMinutes(b.start));
-  const deadline = Math.min(525, localMinutes(b.end), start + b.total);
+  const start = r.window ? r.window.start / minute : Math.max(480, localMinutes(b.start));
+  const deadline = r.window ? r.window.deadline / minute : Math.min(525, localMinutes(b.end), start + b.total);
   const elapsed = g.started ? g.elapsed : 0;
   const left = Math.max(0, deadline - start - elapsed);
   const pending = g.finished ? [] : r.shots.slice(g.next);
@@ -45,7 +46,8 @@ export function remaining(g: Guide) {
     preparation = Math.max(0, r.setup - Math.max(0, skippedAt - r.first));
   }
   const transfer = stop === 1 && pending.some((s) => s.stop === 2) ? r.transfer : 0;
-  const walking = stop ? Math.max(0, approach - sinceChange) + transfer : 0;
+  const currentWalk = stop ? Math.max(0, approach - sinceChange) : 0;
+  const walking = currentWalk + transfer;
   const setup = stop ? Math.max(0, preparation - Math.max(0, sinceChange - approach)) : 0;
 
   // The sail texture is already included in the opening setup. Distribute
@@ -57,6 +59,8 @@ export function remaining(g: Guide) {
     return r.filming[n - 1] / count;
   };
   const filming = Math.ceil(pending.reduce((sum, _, i) => sum + share(g.next + i), 0));
+  const atStop = pending.filter(s => s.stop === stop);
+  const stopDwell = Math.ceil(atStop.reduce((sum, _, i) => sum + share(g.next + i), 0));
   const available = Math.max(0, left - reserve - walking - setup);
   const shortfall = Math.max(0, reserve + walking + setup + filming - left);
   // Trim retakes first. When even one take per pending shot won't fit,
@@ -67,6 +71,10 @@ export function remaining(g: Guide) {
   return {
     left,
     walking,
+    currentWalk,
+    stop,
+    stopDwell,
+    elapsed,
     setup,
     wrap,
     reserve,

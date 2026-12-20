@@ -1,6 +1,11 @@
 <script lang="ts">
   import type { Brief } from './brief';
   import { type Result, type Idea } from './planner';
+  import Daylight from './Daylight.svelte';
+  import { itineraryClock, minute } from './local-time';
+  import Walking from './Walking.svelte';
+  import type { Observation } from './walking';
+  export let observe: (report: Observation) => void;
   import Scene from './Scene.svelte';
   export let idea: Idea, brief: Brief, result: Result | undefined;
   export let recommended = false,
@@ -29,7 +34,7 @@
     String(minute % 60).padStart(2, '0');
   $: arrival =
     Math.max(0, Number(brief.start.slice(0, 2)) * 60 + Number(brief.start.slice(3)) - 480) +
-    idea.first;
+    (result?.first ?? idea.first);
   $: airMinutes = result?.airMinutes ?? 0;
   function review() {
     revise({
@@ -57,21 +62,15 @@
   <div class="body">
     {#if result?.shots.length}
       <div class="poster">
-        {#if idea.id === 'S' || idea.id === 'D' || result.quiet || (idea.id === 'C' && brief.demo === 'dry')}
-          <Scene
-            id={idea.id}
-            index={1}
-            progress={0.8}
-            quiet={result.quiet}
-            dry={brief.demo === 'dry'}
-            ground={!brief.aerial}
-          />
-        {:else}
-          <img
-            alt=""
-            src={'/art/' + { A: 'Shutters', B: 'Arch', C: 'Skyline' }[idea.id] + '.png'}
-          />
-        {/if}
+        <Scene
+          id={idea.id}
+          index={1}
+          progress={0.8}
+          quiet={result.quiet}
+          dry={brief.demo === 'dry'}
+          ground={!brief.aerial}
+          poster
+        />
         <span class="key">{idea.id}</span><small
           >Illustration{result.sample ? ' · 15 sec' : ''}</small
         >
@@ -95,11 +94,13 @@
           <dl>
             <div>
               <dt>Arrive</dt>
-              <dd>{clock(arrival)}–{clock(idea.first + 5)}</dd>
+              <dd>{result.window
+                ? itineraryClock(result.window.start + result.first * minute)
+                : clock(arrival) + '–' + clock(result.first + 5)}</dd>
             </div>
             <div>
               <dt>First walk</dt>
-              <dd>{idea.first} min</dd>
+              <dd>{result.first} min</dd>
             </div>
             <div>
               <dt>Total</dt>
@@ -118,10 +119,12 @@
           <p>{result.reason}</p>
           <details>
             <summary>Why this works</summary>
-            Simulated access and low side light · 07:55 local, 19 Dec 2026.
-            {brief.demo === 'dry'
-              ? 'Dry stone, glass reflection.'
-              : 'Weather and sightlines unverified.'}
+            {#if result.walk}
+              The creative subject is illustrative. Actual sightlines need a field check.
+            {:else}
+              Simulated access and low side light · 07:55 local, 19 Dec 2026.
+              {brief.demo === 'dry' ? 'Dry stone, glass reflection.' : 'Weather and sightlines unverified.'}
+            {/if}
             <p>Minutes · {result.breakdown}.</p>
             <p>
               Walk from start · {result.approaches
@@ -134,7 +137,13 @@
     </div>
   </div>
   {#if result}
-    {#if result.status === 'Check failed'}<button on:click={retry}>Retry</button>{/if}
+    {#if result.walk}
+      {#if result.shots.length}<Daylight evidence={result.daylight} returns={brief.returnTrip} fallback={idea.condition} />{/if}
+      <Walking walk={result.walk} date={brief.date} {observe} />
+    {/if}
+    {#if result.status === 'Check failed' && !result.walk?.issue}<button on:click={retry}
+        >Retry</button
+      >{/if}
     {#if result.shots.length}
       <div class="actions">
         {#if result.sample}<button class="primary" on:click={() => open(true)}>Play sample</button>
@@ -266,7 +275,6 @@
     background: var(--ink);
     align-self: stretch;
   }
-  .poster img,
   .poster :global(svg) {
     position: absolute;
     width: 100%;

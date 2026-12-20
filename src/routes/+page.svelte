@@ -12,6 +12,7 @@
 
   const demos: Record<string, string> = {
     krakow: 'Kraków at first light',
+    mapped: 'Kraków · mapped walks',
     four: 'Four ideas',
     dry: 'Dry paving',
     barrier: 'Walking barrier',
@@ -360,22 +361,29 @@
         <strong>{brief.place}</strong><button class="link" on:click={edit}>Edit brief</button>
       </div>
       <div class="context">
-        19 Dec 2026 · {brief.start}–{brief.end} Europe/Warsaw<br />Within {brief.walk} min on foot · {brief.total}
+        {brief.demo === 'mapped' ? brief.date : '19 Dec 2026'} · {brief.start}–{brief.end} Europe/Warsaw<br />Within {brief.walk} min on foot · {brief.total}
         min {brief.returnTrip ? 'including return' : 'one-way'} · {brief.target} sec film
       </div>
       {#if screen === 'select'}
         {#if !ideas.length}
           <h2>No matches</h2>
           <p>
-            {brief.walk < 2
-              ? 'The nearest first stop needs a 2-minute walk.'
-              : 'Try the Kraków example with a 15-second film and a five-minute walk.'}
+            {brief.demo === 'mapped'
+              ? 'Try the mapped Kraków example with a walk of at least one minute.'
+              : brief.walk < 2
+                ? 'The nearest first stop needs a 2-minute walk.'
+                : 'Try the Kraków example with a 15-second film and a five-minute walk.'}
           </p>
         {:else}
-          <p>
-            We’ll check timing and light, then make a sample film and shot list for each idea you
-            choose.
-          </p>
+          {#if brief.demo === 'mapped' && brief.place === square}
+            <p>
+              Mapped walks · Access unknown. Confirm an idea to inspect the route and enter a scout
+              report. Sunlight is calculated after confirmation; subjects are illustrative.
+            </p>
+          {:else}<p>
+              We’ll check timing and light, then make a sample film and shot list for each idea you
+              choose.
+            </p>{/if}
           {#if ideas.length > 1}<button class="link" on:click={() => (sort = !sort)}
               >{sort ? 'Original order' : 'Shortest walk first'}</button
             >{/if}
@@ -480,6 +488,7 @@
             mark={() => (focus = id)}
             open={(play) => result && open(idea, result, play)}
             choose={() => result && open(idea, result, false, true)}
+            observe={(report) => planner.observe(id, report)}
             retry={() => planner.retry(id)}
             refine={() => planner.refine(id)}
             revise={(b) => find(b)}

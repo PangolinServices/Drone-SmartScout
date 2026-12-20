@@ -10,25 +10,39 @@ embedded in source files. Third-party materials retain their own licenses.
 
 Project artwork and screenshots © 2026 Marcin Zaranski. All rights reserved.
 
-The four PNGs in `static/art/` come from the original Drone SmartScout
-illustrated atlas (Design B, December 2026). They are unchanged placeholder
-illustrations for the first prototype.
+The six WebP plates in `static/art/atlas-v2/` are original Design B
+illustrations. Their vector geometry was drawn for this project, without
+external imagery, map tiles or fonts. The [artwork notes, sources and export
+instructions](docs/artwork/README.md) identify each plate. Atlas shapes,
+framing and illustrated light are not geographic or daylight evidence.
 
-| File | Use |
-| --- | --- |
-| Square.png | Schematic Kraków atlas and clock tower crop |
-| Shutters.png | Shutter reveal |
-| Arch.png | Arch and skyline views |
-| Skyline.png | Reflection |
-
-The folded map mark, field schematic, dial, latch and sail are local SVG
-illustrations created for this prototype. The images in `docs/screenshots/`
-show the running app with simulated data. The MIT code license does not
-grant permission to redistribute the artwork or screenshots.
+The folded-map mark and the field/sail illustrations are local SVG work.
+The images in `docs/screenshots/` show the running app with example data.
+The MIT code license does not grant permission to redistribute artwork
+or screenshots, including the original vector artwork source.
 
 The app requests installed system fonts, including Avenir Next, Helvetica
-Neue and Menlo where available. No fonts, real map tiles, flight records
-or geographic datasets are bundled. All locations and timings are illustrative.
+Neue and Menlo where available. No fonts, map tiles or flight records are bundled.
+
+## Pedestrian data
+
+[rynek.json](src/lib/rynek.json) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The [source extract](https://api.openstreetmap.org/api/0.6/map?bbox=19.9338,50.0604,19.9406,50.0639)
+was retrieved on 20 December 2026. The JSON contains five pedestrian ways
+with their original IDs, versions and ordered WGS84 coordinates. Other
+features, tags and contributor metadata were omitted. The pilot uses
+ways 237397734 v17, 23257190 v37, 1527224198 v5, 337145503 v6 and
+1427294724 v3. Walking times, proposed subjects and access reports are
+separate from these map data.
+
+## Daylight calculations
+
+Solar positions are computed locally using the [NOAA GML calculation
+details](https://gml.noaa.gov/grad/solcalc/calcdetails.html). The [test
+fixtures](tests/daylight.test.ts) compare the four daily horizon crossings
+to [U.S. Naval Observatory data](https://aa.usno.navy.mil/data/RS_OneDay).
+These are astronomical calculations, not observed light, tree cover, weather
+or access. [Dates, coordinates and example source queries](docs/milestone-2.md#daylight-cross-check).
 
 ## Dependencies
 

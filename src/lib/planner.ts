@@ -1,5 +1,8 @@
+import { mappedWalk, minutes, type Observation, type Walk } from './walking';
 import { field, square, type Brief } from './brief';
 import { prepareClips, type Clip } from './frames';
+import { daylightForPlan, type Daylight } from './daylight';
+import { outingWindow, type OutingWindow } from './local-time';
 import { makeShots, type Shot } from './shots';
 
 /** One continuous block uses one pack. Never add endurance across packs. */
@@ -74,7 +77,7 @@ const city: Idea[] = [
 ];
 
 export function discover(b: Brief): Idea[] {
-  if (b.date !== '2026-12-19') return [];
+  if (b.demo === 'mapped' ? b.place !== square || !outingWindow(b) : b.date !== '2026-12-19') return [];
   if (b.place === field) {
     return b.target === 15
       ? [
@@ -92,6 +95,7 @@ export function discover(b: Brief): Idea[] {
   }
   if (b.aerial || b.place !== square || ![15, 30].includes(b.target)) return [];
   return city
+    .map((i) => (b.demo === 'mapped' ? { ...i, first: i.id === 'B' ? 1 : 2 } : i))
     .filter(
       (i) =>
         i.first <= b.walk &&
@@ -128,12 +132,9 @@ export interface Result {
   filming: number[];
   contingency: number;
   approaches: number[];
-}
-
-function minutes(clock: string) {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) return NaN;
-  const [h, m] = clock.split(':').map(Number);
-  return h * 60 + m;
+  walk?: Walk;
+  window?: OutingWindow;
+  daylight?: Daylight;
 }
 
 const rationale: Record<string, string> = {
@@ -144,14 +145,29 @@ const rationale: Record<string, string> = {
   S: 'Keep the seam and the triangle aligned from two ground angles.',
 };
 
-function check(idea: Idea, b: Brief, quiet: boolean): Result {
-  const { id, first } = idea;
+function check(idea: Idea, b: Brief, quiet: boolean, observation?: Observation): Result {
+  const { id } = idea;
+  const route = b.demo === 'mapped' && id !== 'S' ? mappedWalk(id, b, observation) : undefined;
+  const window = route && outingWindow(b);
+  const first = route?.legs[0].minutes ?? idea.first;
   const sail = id === 'S';
   const airborne = b.aerial;
-  const approaches = id === 'A' ? [4, b.demo === 'barrier' ? 6 : 5] : [first];
-  const back = b.returnTrip ? ({ A: 5, B: 4, C: 3, D: 5, S: 0 }[id] ?? NaN) : 0;
+  const approaches = route
+    ? route.legs.filter((l) => l.key === 'first' || l.key === 'direct').map((l) => l.minutes)
+    : id === 'A'
+      ? [4, b.demo === 'barrier' ? 6 : 5]
+      : [first];
+  const back = route
+    ? (route.legs.find((l) => l.key === 'back')?.minutes ?? 0)
+    : b.returnTrip
+      ? ({ A: 5, B: 4, C: 3, D: 5, S: 0 }[id] ?? NaN)
+      : 0;
   const setup = sail ? 5 : 3;
-  const transfer = id === 'A' ? 3 : 0;
+  const transfer = route
+    ? (route.legs.find((l) => l.key === 'transfer')?.minutes ?? 0)
+    : id === 'A'
+      ? 3
+      : 0;
   const recovery = b.recovery ?? 3;
   const assisted = airborne && b.assisted && b.model === 'Mini 3 Pro' && (b.dronie || b.circle);
   // One missing move becomes a ground shot. Keep its three minutes and
@@ -169,11 +185,13 @@ function check(idea: Idea, b: Brief, quiet: boolean): Result {
   const total = first + transfer + setup + recording + back + contingency + (sail ? 23 : 0);
   const breakdown = sail
     ? `10 review + 5 setup and detail + ${airborne ? air + ' airborne (illustrative)' + (mixed ? ' + 4 ground and handoff' : '') : '12 ground filming'} + 13 wrap + 5 contingency`
-    : `${first} walk + 3 setup + ${filming[0]} filming${transfer ? ' + 3 transfer + 13 filming' : ''}${b.returnTrip ? ' + ' + back + ' return' : ' · one-way'} + 5 contingency`;
+    : `${first} walk + 3 setup + ${filming[0]} filming${transfer ? ' + ' + transfer + ' transfer + 13 filming' : ''}${b.returnTrip ? ' + ' + back + ' return' : ' · one-way'} + 5 contingency`;
   const result: Result = {
     id,
     first,
     approaches,
+    walk: route,
+    window,
     setup,
     filming,
     transfer,
@@ -182,7 +200,9 @@ function check(idea: Idea, b: Brief, quiet: boolean): Result {
     breakdown,
     total,
     status: 'Eligible',
-    reason: quiet ? 'A higher crop keeps movement out of the frame.' : rationale[id],
+    reason: quiet ? 'A higher crop keeps movement out of the frame.' : route && id === 'A'
+      ? 'A quiet reveal: use side light if it reaches the shopfront, or show the wood grain.'
+      : rationale[id],
     shots: [],
     sample: false,
     quiet,
@@ -195,11 +215,14 @@ function check(idea: Idea, b: Brief, quiet: boolean): Result {
 
   if (airborne && (b.prohibited || b.demo === 'blocked'))
     return block('Reported prohibition at the field. Aerial shots excluded.');
+  if (route?.report?.access === 'closed') return block(route.issue);
+  if (!Number.isFinite(b.walk) || !Number.isFinite(total) || b.walk < 0)
+    return { ...result, status: 'Check failed', reason: 'Walking time unverified.' };
   const walk = walkProblem(approaches, b.walk);
   if (walk) return block(walk);
   const duration =
     Math.min(minutes('08:45'), minutes(b.end)) - Math.max(minutes('08:00'), minutes(b.start));
-  const available = Math.min(duration, b.total);
+  const available = route ? (window?.available ?? NaN) : Math.min(duration, b.total);
   if (!Number.isFinite(available) || !Number.isFinite(total))
     return { ...result, status: 'Check failed', reason: 'Outing time unverified.' };
   if (airborne) {
@@ -228,6 +251,7 @@ function check(idea: Idea, b: Brief, quiet: boolean): Result {
     return block(
       `Needs ${total} min including contingency. Only ${Math.max(0, available)} min available.`,
     );
+  if (route?.issue) return { ...result, status: 'Check failed', reason: route.issue };
   return result;
 }
 
@@ -300,6 +324,19 @@ export class Planner {
     this.update();
   }
 
+  observe(id: string, report: Observation) {
+    const r = this.completed.get(id);
+    if (!r?.walk || !this.selected.includes(id)) return false;
+    // A changed report invalidates the old decision even if rechecking is cancelled.
+    this.observations.set(id, structuredClone(report));
+    this.completed.delete(id);
+    this.analyse(id, r.quiet);
+    this.update();
+    return true;
+  }
+
+  private observations = new Map<string, Observation>();
+
   retry(id: string) {
     const r = this.completed.get(id);
     if (!this.selected.includes(id) || !r || r.status === 'Blocked' || r.sample) return false;
@@ -339,7 +376,7 @@ export class Planner {
     const b = this.brief;
     this.trace.push(id + ':analysis');
     this.schedule(id, 'Checking walks', () => {
-      const r = check(idea, b, quiet);
+      const r = check(idea, b, quiet, this.observations.get(id));
       if (r.status === 'Blocked') return this.finish(r);
       if (this.failRoute === id) {
         this.failRoute = '';
@@ -351,8 +388,9 @@ export class Planner {
       }
       if (r.status === 'Check failed') return this.finish(r);
       this.schedule(id, 'Checking light', () => {
-        // Only the simulated 07:55 observation exists in the fixture.
-        if (minutes(b.start) > minutes('08:05'))
+        if (r.window) r.daylight = daylightForPlan(b.date, r.window, r);
+        // Only the simulated 07:55 observation exists in the fixed examples.
+        else if (minutes(b.start) > minutes('08:05'))
           return this.finish({
             ...r,
             status: 'Blocked',
