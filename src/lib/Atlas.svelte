@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { compareText, type BriefLanguage } from './compare-language';
+  export let lang: BriefLanguage = 'en';
+  $: tr = (value: string) => compareText(lang,value);
   import type { Walk } from './walking';
   import type { Idea, Result } from './planner';
   export let field = false;
   export let coastal = false;
   export let explore = false;
+  export let ready = true;
   export let ideas: Idea[] = [];
   export let result: Result | undefined = undefined;
   export let focus = '';
@@ -41,14 +45,14 @@
   }
 </script>
 
-<aside class:compact aria-label="Illustrated map">
+<aside lang={lang} class:compact aria-label={tr('Illustrated map')}>
   {#if result?.walk}
     {@const path = trace(result.walk)}
     <div class="surface mapped">
       <svg
         viewBox="0 0 320 180"
         role="img"
-        aria-label="Mapped walking route from S to numbered stops, north up"
+        aria-label={tr('Mapped walking route from S to numbered stops, north up')}
       >
         <polyline
           points={path.line}
@@ -67,7 +71,7 @@
         {/each}
       </svg>
       <span class="label"
-        >S · Start · North up<br /><a
+        >{tr('S · Start · North up')}<br /><a
           href="https://www.openstreetmap.org/copyright"
           target="_blank"
           rel="noreferrer">© OpenStreetMap contributors</a
@@ -105,14 +109,15 @@
       {#if explore}
         <button
           class="anchor"
-          aria-label="Pin this sample starting point"
+          disabled={!ready}
+          aria-label={tr('Pin this sample starting point')}
           on:click={() => {
             pin();
             pinned = true;
           }}
         >
-          <strong>{field ? 'Fictional field' : coastal ? 'Wejście 24' : 'Rynek Główny'}</strong>
-          <span>{pinned ? 'Pinned' : 'Start'} · {field ? 'Poland' : coastal ? 'Krynica Morska' : 'Kraków'}</span>
+          <strong>{field ? tr('Fictional field') : coastal ? 'Wejście 24' : 'Rynek Główny'}</strong>
+          <span>{pinned ? tr('Pinned') : tr('Start')} · {field ? tr('Poland') : coastal ? 'Krynica Morska' : 'Kraków'}</span>
         </button>
       {/if}
       {#if !field || explore}<span class="pin" aria-hidden="true"></span>{/if}
@@ -126,19 +131,20 @@
         {#each ideas as idea}
           <button
             class="marker"
+            disabled={!ready}
             style:left={coords[idea.id][0] + '%'}
             style:top={coords[idea.id][1] + '%'}
             class:active={focus === idea.id || selected.includes(idea.id)}
-            aria-label={'Locate ' + idea.title}
+            aria-label={(lang==='pl'?'Pokaż na mapie: ':'Locate ') + tr(idea.title)}
             on:click={() => locate(idea.id)}>{idea.id}</button
           >
         {/each}
       {/if}
-      <span class="label">Illustrated map · Not to scale<br />Unverified locations</span>
+      <span class="label">{tr('Illustrated map · Not to scale')}<br />{tr('Unverified locations')}</span>
     </div>
   {/if}
-  <button class="collapse" aria-expanded={!compact} on:click={() => (compact = !compact)}
-    >{compact ? 'Show map' : 'Hide map'}</button
+  <button disabled={!ready} class="collapse" aria-expanded={!compact} on:click={() => (compact = !compact)}
+    >{compact ? tr('Show map') : tr('Hide map')}</button
   >
 </aside>
 

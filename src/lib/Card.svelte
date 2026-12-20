@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { compareText, type BriefLanguage, compareSourceLang, comparisonBreakdown, numberText } from './compare-language';
+  export let lang: BriefLanguage = 'en';
+  $: tr = (value: string) => compareText(lang,value);
   import type { Brief } from './brief';
   import { type Result, type Idea } from './planner';
   import Airspace from './Airspace.svelte';
@@ -30,7 +33,7 @@
 </script>
 
 <article id={'idea-' + idea.id} tabindex="-1" on:focusin={mark} class:active class:recommended>
-  {#if recommended}<div class="eyebrow">Recommended</div>{/if}
+  {#if recommended}<div class="eyebrow">{tr('Recommended')}</div>{/if}
   <div class="body">
     {#if result?.shots.length}
       <div class="poster">
@@ -44,60 +47,59 @@
           poster
         />
         <span class="key">{idea.id}</span><small
-          >Illustration{result.sample ? ' · 15 sec' : ''}</small
+          >{tr('Illustration')}{result.sample ? (lang==='pl'?' · 15 s':' · 15 sec') : ''}</small
         >
       </div>
     {/if}
     <div class="copy">
-      <h2>{!result?.shots.length ? idea.id + ' · ' : ''}{idea.title}</h2>
-      {#if !result}<p role="status">{stage}…</p>
+      <h2>{!result?.shots.length ? idea.id + ' · ' : ''}{tr(idea.title)}</h2>
+      {#if !result}<p role="status">{tr(stage)}…</p>
       {:else}
-        <strong class="status">{result.status}</strong> · {brief.aerial
-          ? brief.model
-          : brief.equipment}
-        <p>
+        <strong class="status">{tr(result.status)}</strong> · {brief.aerial
+          ? tr(brief.model)
+          : tr(brief.equipment)}
+        <p lang={result.shots.length ? lang : compareSourceLang(lang,result.reason)}>
           {result.shots.length
             ? result.quiet
-              ? 'Hold on the towers above the paving.'
-              : idea.story
-            : result.reason}
+              ? tr('Hold on the towers above the paving.')
+              : tr(idea.story)
+            : tr(result.reason)}
         </p>
         {#if result.shots.length}
           <dl>
             <div>
-              <dt>Arrive</dt>
+              <dt>{tr('Arrive')}</dt>
               <dd>{result.window
                 ? itineraryClock(result.window.start + result.first * minute)
                 : clock(arrival) + '–' + clock(result.first + 5)}</dd>
             </div>
             <div>
-              <dt>First walk</dt>
-              <dd>{result.first} min</dd>
+              <dt>{tr('First walk')}</dt>
+              <dd>{numberText(result.first,lang)} min</dd>
             </div>
             <div>
-              <dt>Total</dt>
-              <dd>{result.total} min</dd>
+              <dt>{tr('Total')}</dt>
+              <dd>{numberText(result.total,lang)} min</dd>
             </div>
           </dl>
-          <p>{idea.condition}</p>
+          <p>{tr(idea.condition)}</p>
           {#if brief.aerial}
-            <p>
-              Creative storyboard only. Aerial instructions unavailable.
+            <p>{tr('Creative storyboard only. Aerial instructions unavailable.')}
             </p>
           {/if}
-          <p>{result.reason}</p>
+          <p lang={compareSourceLang(lang,result.reason)}>{tr(result.reason)}</p>
           <details>
-            <summary>Why this works</summary>
+            <summary>{tr('Why this works')}</summary>
             {#if result.walk}
-              The creative subject is illustrative. Actual sightlines need a field check.
+              {tr('The creative subject is illustrative. Actual sightlines need a field check.')}
             {:else}
-              Simulated access and low side light · 07:55 local, 19 Dec 2026.
-              {brief.demo === 'dry' ? 'Dry stone, glass reflection.' : 'Weather and sightlines unverified.'}
+              {tr('Simulated access and low side light · 07:55 local, 19 Dec 2026.')}
+              {brief.demo === 'dry' ? tr('Dry stone, glass reflection.') : tr('Weather and sightlines unverified.')}
             {/if}
-            <p>Minutes · {result.breakdown}.</p>
+            <p>{tr('Minutes')} · {comparisonBreakdown(lang,result.breakdown)}.</p>
             <p>
-              Walk from start · {result.approaches
-                .map((n, i) => 'Stop ' + (i + 1) + ' in ' + n + ' min')
+              {tr('Walk from start')} · {result.approaches
+                .map((n, i) => lang==='pl' ? `Punkt ${i+1}: ${numberText(n,lang)} min` : 'Stop ' + (i + 1) + ' in ' + n + ' min')
                 .join(', ')}.
             </p>
           </details>
@@ -107,48 +109,44 @@
   </div>
   {#if result}
     {#if result.walk}
-      {#if result.shots.length}<Daylight evidence={result.daylight} returns={brief.returnTrip} fallback={idea.condition} />{/if}
-      <Walking walk={result.walk} date={brief.date} {observe} />
+      {#if result.shots.length}<Daylight evidence={result.daylight} returns={brief.returnTrip} fallback={idea.condition} {lang} />{/if}
+      <Walking walk={result.walk} date={brief.date} {observe} {lang} />
     {/if}
     {#if result.status === 'Check failed' && !result.walk?.issue}<button on:click={retry}
-        >Retry</button
+        >{tr('Retry')}</button
       >{/if}
     {#if result.shots.length}
       <div class="actions">
-        {#if result.sample}<button class="primary" on:click={() => open(true)}>Play sample</button>
-        {:else}<strong>Sample unavailable</strong><button on:click={retry}>Retry sample</button
+        {#if result.sample}<button class="primary" on:click={() => open(true)}>{tr('Play sample')}</button>
+        {:else}<strong>{tr('Sample unavailable')}</strong><button on:click={retry}>{tr('Retry sample')}</button
           >{/if}
-        <button on:click={() => open(false)}>View shots</button>
-        <button disabled={brief.aerial || result.status !== 'Eligible'} on:click={choose}>Choose this plan</button>
+        <button on:click={() => open(false)}>{tr('View shots')}</button>
+        <button disabled={brief.aerial || result.status !== 'Eligible'} on:click={choose}>{tr('Choose this plan')}</button>
       </div>
       {#if idea.id === 'B' && !result.quiet}
-        <button class="link" on:click={() => (proposal = !proposal)}>Make it quieter</button>
-        {#if proposal}<p>Crop above the paving and hold on both towers. Keep all time limits.</p>
+        <button class="link" on:click={() => (proposal = !proposal)}>{tr('Make it quieter')}</button>
+        {#if proposal}<p>{tr('Crop above the paving and hold on both towers. Keep all time limits.')}</p>
           <button
             on:click={() => {
               proposal = false;
               refine();
-            }}>Reanalyse this idea</button
+            }}>{tr('Reanalyse this idea')}</button
           >{/if}
       {/if}
     {/if}
     {#if brief.aerial}
-      <Airspace {brief} {revise} interval={brief.start + '–' + brief.end + ' outing'} />
+      <Airspace {brief} {lang} {revise} interval={brief.start + '–' + brief.end + ' outing'} />
       {#if !brief.prohibited && brief.assisted && brief.circle && brief.dronie && brief.window != null && brief.window < airMinutes && brief.window >= airMinutes - 4}
-        <p>
-          Try a different edit with an ending filmed from the ground. Official review stays unresolved; this does not supply aerial instructions.
+        <p>{tr('Try a different edit with an ending filmed from the ground. Official review stays unresolved; this does not supply aerial instructions.')}
         </p>
-        <button on:click={() => revise({ ...brief, circle: false })}>Accept ground ending</button>
+        <button on:click={() => revise({ ...brief, circle: false })}>{tr('Accept ground ending')}</button>
       {/if}
-      <button class="link" on:click={() => (ground = !ground)}>View ground alternative</button>
+      <button class="link" on:click={() => (ground = !ground)}>{tr('View ground alternative')}</button>
       {#if ground}
-        <p>
-          Stay at S1. Match the seam to a wide view, then cut to a second angle on foot. Replace the
-          airborne block with 12 minutes on the ground. Select and check this revised brief
-          separately.
+        <p>{tr('Stay at S1. Match the seam to a wide view, then cut to a second angle on foot. Replace the airborne block with 12 minutes on the ground. Select and check this revised brief separately.')}
         </p>
         <button on:click={() => revise({ ...brief, aerial: false, assisted: false, flight: null })}
-          >Accept ground brief</button
+          >{tr('Accept ground brief')}</button
         >
       {/if}
     {/if}

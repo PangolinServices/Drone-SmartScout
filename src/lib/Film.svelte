@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { compareText, type BriefLanguage, compareSourceLang } from './compare-language';
+  export let lang: BriefLanguage = 'en';
+  $: tr = (value: string) => compareText(lang,value);
   import { onMount } from 'svelte';
   import Scene from './Scene.svelte';
   import type { Shot } from './shots';
@@ -19,7 +22,7 @@
   let playing = false;
   let frame = 0;
   let mounted = false;
-  let origin = 0;
+  let generation = 0;
   let reduced = false;
   const time = (s: number) => '00:' + String(Math.floor(s)).padStart(2, '0');
   $: edit = shots[shots.length - 1].end;
@@ -31,25 +34,38 @@
   $: frames = clips?.[index];
   $: prepared =
     frames?.[Math.min(frames.length - 1, Math.floor((position - current.sampleStart!) * fps))];
+  function clearFrame() {
+    generation++;
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  }
   function pause() {
-    cancelAnimationFrame(frame);
+    clearFrame();
     playing = false;
   }
-  function tick(now: number) {
-    position = Math.min(duration, Math.max(0, (now - origin) / 1000));
-    if (position >= duration) pause();
-    else frame = requestAnimationFrame(tick);
+  function scheduleFrames() {
+    const currentGeneration = ++generation;
+    const began = performance.now(), offset = position;
+    const tick = (now: number) => {
+      if (currentGeneration !== generation || !playing) return;
+      // A RAF delivered just after Play/seek can still carry an earlier timestamp.
+      position = Math.min(duration, Math.max(position, offset + Math.max(0, now - began) / 1000));
+      if (position >= duration) pause();
+      else frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
   }
   function seek(value: number) {
+    clearFrame();
     position = value;
-    origin = performance.now() - value * 1000;
     if (position >= duration) pause();
+    else if (playing) scheduleFrames();
   }
   function play() {
     if (!available || !mounted || playing) return;
-    seek(position >= duration ? 0 : position);
+    if (position >= duration) position = 0;
     playing = true;
-    frame = requestAnimationFrame(tick);
+    scheduleFrames();
   }
   onMount(() => {
     mounted = true;
@@ -59,7 +75,7 @@
   });
 </script>
 
-<section class="sample" aria-label="Sample film">
+<section lang={lang} class="sample" aria-label={tr('Sample film')}>
   <div id="player" tabindex="-1" class="screen">
     <Scene
       {id}
@@ -70,16 +86,15 @@
       {dry}
       ground={ground || (assisted && !current.mode)}
     />
-    <span>Illustration · {time(position)} / {time(duration)}</span>
+    <span>{tr('Illustration')} · {time(position)} / {time(duration)}</span>
   </div>
   <strong
-    >{available ? 'Illustrative sample' : 'Sample unavailable · Storyboard'} · {duration} sec of a {edit}
-    sec film</strong
+    >{tr(available ? 'Illustrative sample' : 'Sample unavailable · Storyboard')} · {lang==='pl' ? `${duration} s z ${edit} s filmu` : `${duration} sec of a ${edit} sec film`}</strong
   >
   {#if available}
     <div class="transport">
       <button class="play" on:click={playing ? pause : play}
-        >{playing ? 'Pause' : position >= duration ? 'Replay' : 'Play'}</button
+        >{tr(playing ? 'Pause' : position >= duration ? 'Replay' : 'Play')}</button
       >
       <input
         type="range"
@@ -87,20 +102,19 @@
         max={duration}
         step="0.1"
         value={position}
-        aria-label="Seek sample"
+        aria-label={tr('Seek sample')}
         aria-valuetext={time(position)}
         on:input={(e) => seek(e.currentTarget.valueAsNumber)}
       />
     </div>
   {/if}
-  {#if reduced && !playing}<p>
-      Reduced motion · Step through the storyboard or press Play for motion.
+  {#if reduced && !playing}<p>{tr('Reduced motion · Step through the storyboard or press Play for motion.')}
     </p>{/if}
-  <div class="strip" role="group" aria-label="Storyboard">
+  <div class="strip" role="group" aria-label={tr('Storyboard')}>
     {#each excerpts as s, i}
       <button
         class:selected={current === s}
-        aria-label={'Jump to shot ' + (i + 1)}
+        aria-label={(lang==='pl'?'Przejdź do ujęcia ':'Jump to shot ') + (i + 1)}
         on:click={() => seek(s.sampleStart!)}
       >
         <Scene
@@ -111,29 +125,29 @@
           {dry}
           ground={ground || (assisted && !s.mode)}
         />
-        {i + 1} · {['Opening', 'Middle', 'Closing'][i]}
+        {i + 1} · {tr(['Opening', 'Middle', 'Closing'][i])}
       </button>
     {/each}
   </div>
-  <p>Original illustrated scenes · Simulated framing and light. Locations and access unverified.</p>
+  <p>{tr('Original illustrated scenes · Simulated framing and light. Locations and access unverified.')}</p>
 </section>
-<h2>{ground ? 'Shot list' : 'Edit storyboard'}</h2>
-<p>{ground ? equipment : 'Creative storyboard only · Official review unresolved'} · {edit} sec edit</p>
+<h2>{tr(ground ? 'Shot list' : 'Edit storyboard')}</h2>
+<p>{tr(ground ? equipment : 'Creative storyboard only · Official review unresolved')} · {lang==='pl' ? `montaż ${edit} s` : `${edit} sec edit`}</p>
 {#each shots as s, i}
   <article aria-current={current === s ? 'step' : undefined}>
-    <small>{ground ? 'Stop ' + s.stop + ' · ' : ''}{time(s.start)}–{time(s.end)} edit</small>
-    <h3>{i + 1} · {s.title}</h3>
+    <small>{ground ? (lang==='pl'?'Punkt ':'Stop ') + s.stop + ' · ' : ''}{time(s.start)}–{time(s.end)} {lang==='pl'?'montaż':'edit'}</small>
+    <h3>{i + 1} · {tr(s.title)}</h3>
     {#if ground}
-    <strong>Record {s.take} sec · {s.allowance}</strong>
-    <p>{s.cue}</p>
-    <p><b>Fallback</b> · {s.fallback}</p>
+    <strong>{lang==='pl'?`Nagraj ${s.take} s`:`Record ${s.take} sec`} · {tr(s.allowance)}</strong>
+    <p lang={compareSourceLang(lang,s.cue)}>{tr(s.cue)}</p>
+    <p><b>{tr('Fallback')}</b> · <span lang={compareSourceLang(lang,s.fallback)}>{tr(s.fallback)}</span></p>
     {/if}
     {#if s.sampleStart != null}
       <button class="jump" on:click={() => seek(s.sampleStart!)}
-        >Sample {time(s.sampleStart)}–{time(s.sampleEnd!)}</button
+        >{lang==='pl'?'Próbka':'Sample'} {time(s.sampleStart)}–{time(s.sampleEnd!)}</button
       >
     {:else}
-      <strong>Full guide only</strong>
+      <strong>{tr('Full guide only')}</strong>
     {/if}
   </article>
 {/each}

@@ -1,4 +1,5 @@
 import type { PilotReport } from './airspace';
+import { exactBrief, polishExample, polishCoastExample, polishSailExample, type BriefLanguage } from './brief-language';
 
 export const square = 'Rynek Główny, Kraków';
 export const coast = 'Krynica Morska';
@@ -11,6 +12,19 @@ export const example =
 const sailExample =
   'Show the texture of a red sail on grass, then reveal its shape in the landscape.';
 
+const equivalentSamples = new Map([
+  [exactBrief(polishExample), example],
+  [exactBrief(polishCoastExample), coastExample],
+  [exactBrief(polishSailExample), sailExample],
+]);
+const sampleInput = (text: string) => equivalentSamples.get(exactBrief(text)) ?? text;
+
+export function builtInBriefLanguage(text: string): BriefLanguage | undefined {
+  const exact = exactBrief(text);
+  if (equivalentSamples.has(exact)) return 'pl';
+  if ([example, coastExample, sailExample].some(sample => exactBrief(sample) === exact)) return 'en';
+}
+
 // Recognising a few numbers in a custom prompt does not establish that the
 // requested place, time or subject can be represented by the local data.
 export function needsFixtureReview(prompt: string) {
@@ -22,7 +36,7 @@ export function needsFixtureReview(prompt: string) {
       .replace(/[‑–]/g, '-')
       .replace(/\b(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b(?=[ -]+min)/g, '#')
       .replace(/\s+/g, ' ');
-  return !['', pattern(example), pattern(sailExample), pattern(coastExample)].includes(pattern(prompt));
+  return !['', pattern(example), pattern(sailExample), pattern(coastExample)].includes(pattern(sampleInput(prompt)));
 }
 
 export type Brief = {
@@ -59,13 +73,15 @@ export type Brief = {
   manual?: string[];
 };
 
-export function initialBrief(demo: string): Brief {
+export function initialBrief(demo: string, lang: BriefLanguage = 'en'): Brief {
   const coastal = demo === 'coast';
   const sail = ['sail', 'generic', 'blocked'].includes(demo);
   const mini = sail && demo !== 'generic';
   return {
     demo,
-    prompt: coastal ? coastExample : sail ? sailExample : demo ? example : '',
+    prompt: lang === 'pl'
+      ? coastal ? polishCoastExample : sail ? polishSailExample : demo ? polishExample : ''
+      : coastal ? coastExample : sail ? sailExample : demo ? example : '',
     place: coastal ? coast : sail ? field : square,
     date: '2026-12-19',
     start: '08:00',
@@ -125,7 +141,7 @@ export function resolvePlace(name: string) {
   )
     return square;
   if (['krynica morska','wejscie 24, krynica morska'].includes(clean)) return coast;
-  if (['fictional field', 'fictional field, poland'].includes(clean)) return field;
+  if (['fictional field', 'fictional field, poland', 'fikcyjne pole', 'fikcyjne pole, polska'].includes(clean)) return field;
   return name;
 }
 
@@ -144,7 +160,7 @@ export function infer(prompt: string) {
     'nine',
     'ten',
   ];
-  const text = prompt
+  const text = sampleInput(prompt)
     .toLowerCase()
     .replace(/[‑–]/g, '-')
     .replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten)\b(?=[ -]+min)/g, (word) =>

@@ -64,9 +64,20 @@ device. The app does not download one.
 
 [Compare the two schematic treatments](docs/screenshots/world-schematic.jpg) from the same offline study.
 
-English is the default. Choose **Atlas świata po polsku** for Polish in the
-World study only. The Kraków and coastal planner and field guide remain in
-English. [Language scope](docs/world-language.md).
+## English and Polish
+
+English is the default. Choose **Polski** for the [built-in planner](docs/brief-language.md),
+including compare, previews, field guides, saved plans and print. The [World
+atlas](docs/world-language.md) is also available in Polish. This is interface
+localization, not general Polish prompt interpretation or translation of private
+notes or external sources. Switching languages does not change the route,
+time zone, restrictions or saved guide.
+
+See the [Polish brief](docs/screenshots/curated-brief-pl.jpg) and
+[comparison](docs/screenshots/curated-compare-pl.jpg) from the built-in Kraków
+example. These captures use the simulated demo, not a scout report.
+[Read the browser validation results](docs/english-polish-validation.md).
+
 
 ## One morning in Kraków
 
