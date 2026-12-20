@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+  import { recogniseGroundBrief, type GroundFields } from './ground-brief';
   import {
     type Brief,
     aircraft,
@@ -25,6 +27,12 @@
   let conflicts: Partial<Brief> = {};
   let notice: BriefCopy | '' = '';
   let locationNote: BriefCopy | '' = '';
+  let proposal: GroundFields|undefined, reviewedPrompt: string|undefined;
+  let proposalHeading: HTMLHeadingElement, findButton: HTMLButtonElement;
+  $: proposedFields = Object.keys(proposal ?? {}) as (keyof GroundFields)[];
+  const groundLabels: Record<keyof GroundFields, BriefCopy> = {
+    place:'start', walk:'walkLimit', total:'availableTime', returnTrip:'includeReturn', mood:'mood', aerial:'proposalMode',
+  };
   let editor: HTMLTextAreaElement;
   const icons = {
     text: 'M4 5h16M4 12h10M4 19h14',
@@ -61,13 +69,23 @@
     mark(key);
   }
   function edit(prompt: string) {
+    if (prompt === brief.prompt) return;
     review = false;
+    proposal = reviewedPrompt = undefined;
+    notice = '';
+    if (needsFixtureReview(prompt)) {
+      // Unrecognised wording is a note, not a way to silently change a field.
+      brief = { ...brief, prompt };
+      conflicts = {};
+      return;
+    }
     const next = reconcile(brief, prompt, conflicts);
     brief = next.brief;
     conflicts = next.conflicts;
     notice = '';
   }
   function reset() {
+    proposal = reviewedPrompt = undefined;
     review = false;
     brief = initialBrief(brief.place === coast || brief.demo === 'coast' ? 'coast' : brief.demo === 'mapped' ? 'mapped' : 'krakow', lang);
     conflicts = {};
@@ -75,6 +93,8 @@
     editor.focus();
   }
   function toggleAerial(value: boolean) {
+    proposal = reviewedPrompt = undefined;
+    review = false;
     brief = { ...aircraft(brief, 'Generic'), aerial: value, flight: null };
     notice = value
       ? 'aerialGeneric'
@@ -104,12 +124,39 @@
       { timeout: 8000 },
     );
   }
-  function submit(useSample = false) {
-    brief.place = resolvePlace(brief.place);
+  async function reviewGround(apply: boolean) {
+    if (!proposal || editor.value !== brief.prompt) return;
+    if (apply) {
+      // Match the existing explicit Ground shots control when switching away
+      // from an aircraft profile. Keep existing prohibitions and private notes.
+      const source = brief.aerial && proposal.aerial === false
+        ? { ...aircraft(brief,'Generic'), flight:null }
+        : brief;
+      brief = { ...source, ...proposal };
+      // An explicitly accepted mood is a catalogue value, not the user's old custom wording.
+      if (proposal.mood && brief.manual?.includes('mood')) brief.manual = brief.manual.filter(key=>key!=='mood');
+    }
+    reviewedPrompt = brief.prompt;
+    proposal = undefined;
+    await tick();
+    findButton?.focus();
+  }
+  async function submit(useSample = false) {
     if (editor.value !== brief.prompt) {
       edit(editor.value);
       if (Object.keys(conflicts).length) return;
     }
+    if (proposal) return;
+    const newText = needsFixtureReview(brief.prompt) && reviewedPrompt !== brief.prompt;
+    const parsed = newText ? recogniseGroundBrief(brief.prompt) : undefined;
+    if (parsed && (!brief.aerial || parsed.aerial === false)) {
+      proposal = parsed;
+      notice = '';
+      await tick();
+      proposalHeading?.focus();
+      return;
+    }
+    brief.place = resolvePlace(brief.place);
     if (differences.length) {
       notice = 'resolveChanges';
       return;
@@ -150,7 +197,7 @@
       notice = 'sailLength';
       return;
     }
-    if (!useSample && needsFixtureReview(brief.prompt)) {
+    if (!useSample && newText) {
       notice = '';
       review = true;
       return;
@@ -194,6 +241,31 @@
     value={brief.prompt}
     on:change={(e) => edit(e.currentTarget.value)}
   ></textarea>
+  <details>
+    <summary>{t('promptHelp')}</summary>
+    <p>{t('promptScope')}</p>
+    <p><code>{t('promptExample')}</code></p>
+  </details>
+  {#if proposal}
+    <section class="review" aria-labelledby="ground-proposal-heading">
+      <h2 tabindex="-1" id="ground-proposal-heading" bind:this={proposalHeading}>{t('proposalTitle')}</h2>
+      <p>{t('proposalInfo')}</p>
+      {#each proposedFields as key}
+        {@const value = key==='aerial' ? t('proposalGround')
+          : key==='mood' ? defaultBriefText(String(proposal[key]),lang)
+          : key==='returnTrip' ? t(proposal.returnTrip?'yes':'no')
+          : valueShown(proposal[key],key,lang)}
+        {@const current = key==='aerial' ? t(brief.aerial?'proposalAerial':'proposalGround')
+          : key==='mood' ? defaultBriefText(brief.mood,lang,brief.manual?.includes('mood'))
+          : typeof brief[key]==='boolean' ? t(brief[key]?'yes':'no') : valueShown(brief[key],key,lang)}
+        <p>{brief[key]===proposal[key]
+          ? t('proposalField',{field:t(groundLabels[key]),value})
+          : t('changes',{field:t(groundLabels[key]),before:current,after:value})}</p>
+      {/each}
+      <button type="button" on:click={()=>reviewGround(true)}>{t('useGroundFields')}</button>
+      <button type="button" on:click={()=>reviewGround(false)}>{t('keepGroundFields')}</button>
+    </section>
+  {/if}
   {#if differences.length}
     <div class="review" role="status">
       <strong>{t('confirmChanges')}</strong>
@@ -508,7 +580,9 @@
   <div aria-live="polite">
     {#if notice}<p class="review">{t(notice)}</p>{/if}
   </div>
-  {#if review}
+  {#if proposal}
+    <!-- Choices are at the proposal; do not make Enter submit it implicitly. -->
+  {:else if review}
     <p class="review" role="status">
       {t('unsupportedPrompt',{place:brief.place===field?t('fieldDisplay'):brief.place,date,start:brief.start,end:brief.end})}
     </p>
@@ -522,7 +596,7 @@
       }}>{t('editWording')}</button
     >
   {:else}
-    <button type="submit" class="primary">{t('findShots')} {@render icon('arrow')}</button>
+    <button bind:this={findButton} type="submit" class="primary">{t('findShots')} {@render icon('arrow')}</button>
   {/if}
   <small class="note"
     >{t('sampleLimit')}</small

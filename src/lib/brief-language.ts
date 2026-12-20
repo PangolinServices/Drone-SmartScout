@@ -18,6 +18,17 @@ export const exactBrief = (text: string) => text.normalize('NFC').trim().replace
 
 const copy = {
   starting: ["Loading local tools. Planning requires JavaScript.", "Ładowanie narzędzi. Do planowania potrzebny jest JavaScript."],
+  proposalTitle: ["Check recognised fields","Sprawdź rozpoznane pola"],
+  proposalInfo: ["These short phrases suggest settings for a built-in ground example. Dates, hours, location rules and access are not inferred.","Te krótkie zwroty proponują ustawienia gotowego przykładu ujęć z ziemi. Nie ustalamy daty, godzin, zasad ani dostępu."],
+  useGroundFields: ["Apply recognised fields","Zastosuj rozpoznane pola"],
+  keepGroundFields: ["Keep my current fields","Zachowaj moje obecne pola"],
+  proposalField: ["{field}: {value} (unchanged)","{field}: {value} (bez zmian)"],
+  proposalMode: ["Capture mode","Tryb zdjęć"],
+  proposalAerial: ["Aerial shots","Ujęcia z drona"],
+  proposalGround: ["Ground shots only","Tylko ujęcia z ziemi"],
+  promptHelp: ["Examples of recognised wording","Przykłady rozpoznawanych zwrotów"],
+  promptExample: ["Kraków; I have 45 minutes; within 5 minutes on foot; ground shots only; quiet mood; including return","Kraków; mam 45 minut; do 5 minut pieszo; ujęcia z ziemi; spokojny klimat; z powrotem"],
+  promptScope: ["Use a built-in start (Kraków or Krynica Morska), short clauses and whole minutes. Separate clauses with semicolons or new lines. Each setting can appear once. Other wording stays in your notes.","Użyj gotowego startu (Kraków lub Krynica Morska), krótkich zwrotów i pełnych minut. Oddziel zwroty średnikiem albo nowym wierszem. Każde ustawienie wpisz tylko raz. Inny tekst zachowamy w notatkach."],
   heading: ["What would you like to capture","Co chcesz sfilmować"],
   describe: ["Describe it","Opisz pomysł"],
   preferences: ["Choose preferences","Ustaw preferencje"],
@@ -158,7 +169,7 @@ export function briefDate(date: string, lang: BriefLanguage) {
 }
 
 const creativeDefaults = new Map([
-  ['Moody', 'Nastrojowy'], ['Melancholic', 'Melancholijny'], ['Quiet', 'Spokojny'],
+  ['Moody', 'Nastrojowy'], ['Melancholic', 'Melancholijny'], ['Quiet', 'Spokojny'], ['Bright','Jasny'],
   ['Kraków before it wakes up', 'Kraków przed przebudzeniem'],
   ['Pines, sand and water', 'Sosny, piasek i woda'], ['Red sail', 'Czerwony żagiel'],
 ]);
