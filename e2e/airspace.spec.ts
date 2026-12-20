@@ -17,6 +17,7 @@ test('official handoff shares no brief and visiting it never authorises an outin
   await page.getByRole('button',{name:'Find shots'}).click();
   await confirmStudy(page);
   await page.getByText('Review inputs',{exact:true}).click();
+  await expect(page.getByRole('link',{name:'Open official DroneMap'})).toHaveAttribute('href','https://dronemap.pansa.pl/');
   const link=page.getByRole('link',{name:'Review in DroneTower'});
   await expect(link).toHaveAttribute('href','https://www.pansa.pl/en/dronetower/');
   await expect(link).toHaveAttribute('rel',/noreferrer/);
@@ -58,4 +59,13 @@ test('recorded notes retain separate editable fields across reconfirmation and a
   await expect(page.getByText(/No current site consent/).first()).toBeVisible();
   await expect(page.getByRole('button',{name:'Choose this plan'})).toBeDisabled();
   await expect(page.getByText('Offline: official check pending.',{exact:false})).toBeVisible();
+});
+
+test('an unrecognised jurisdiction provides no assumed Polish authorities', async ({page}) => {
+  await page.goto('/?demo=krakow');
+  await page.getByRole('button',{name:'Choose preferences'}).click();
+  await page.getByLabel('Start',{exact:true}).fill('Kraków, Iowa');
+  await page.getByText('Site restrictions',{exact:true}).click();
+  await expect(page.getByText(/You are responsible for checking and complying with them/)).toBeVisible();
+  await expect(page.getByRole('link',{name:/DroneTower|DroneMap/})).toHaveCount(0);
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {initialBrief} from '../src/lib/brief';
-import {applyReview, draftFor, reviewState, polishDemoPlace} from '../src/lib/airspace';
+import {applyReview, draftFor, reviewState, polishDemoPlace, officialSites, jurisdictionNotice} from '../src/lib/airspace';
 
 const b=initialBrief('sail');
 const now=Date.parse('2026-12-19T07:01:00Z');
@@ -42,4 +42,13 @@ test('blocked beats offline/stale input; legacy flattened notes never imply a ve
 test('no Polish assessment or inferred location for unsupported jurisdictions', () => {
   const foreign={...b,place:'Kraków, Iowa'};
   assert.equal(state(applyReview(foreign,complete)),'Review needed');
+});
+
+test('official guidance is limited to a recognised Polish place, never guessed from similar names or missing places', () => {
+  assert.deepEqual(officialSites('Fictional field, Poland'), {
+    dronemap: 'https://dronemap.pansa.pl/', dronetower: 'https://www.pansa.pl/en/dronetower/'
+  });
+  assert.equal(officialSites('Kraków, Iowa'), undefined);
+  assert.equal(officialSites(''), undefined);
+  assert.match(jurisdictionNotice, /you are responsible/i);
 });

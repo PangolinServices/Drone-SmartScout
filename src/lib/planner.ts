@@ -3,6 +3,7 @@ import { coast, field, square, isMapped, type Brief } from './brief';
 import { prepareClips, type Clip } from './frames';
 import { daylightForPlan, type Daylight } from './daylight';
 import { outingWindow, type OutingWindow } from './local-time';
+import { recommendationBlock, type SiteRestriction } from './recommendations';
 import { makeShots, type Shot } from './shots';
 
 /** One continuous block uses one pack. Never add endurance across packs. */
@@ -76,7 +77,8 @@ const city: Idea[] = [
   },
 ];
 
-export function discover(b: Brief): Idea[] {
+export function discover(b: Brief, restriction?: SiteRestriction): Idea[] {
+  if (recommendationBlock(b, restriction)) return [];
   if (isMapped(b) ? ![square, coast].includes(b.place) || !outingWindow(b) : b.date !== '2026-12-19') return [];
   if (b.place === coast) {
     // Precomputed catalogue hint only; no route, daylight or media work during Browse.
@@ -287,9 +289,10 @@ export class Planner {
     b: Brief,
     private readonly revision: number,
     private update: () => void = () => {},
+    restriction?: SiteRestriction,
   ) {
     this.brief = { ...b };
-    this.ideas = discover(b);
+    this.ideas = discover(b, restriction);
   }
 
   get busy() {
@@ -424,6 +427,8 @@ export class Planner {
             circle: b.circle,
             dronie: b.dronie,
           });
+          // Keep the edit timeline and visual markers, never aerial capture directions.
+          if (b.aerial) r.shots = r.shots.map(s => ({ ...s, cue: '', fallback: '', allowance: '' }));
           this.render(r);
         });
       });

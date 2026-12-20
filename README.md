@@ -48,6 +48,22 @@ To try the mapped pilot, open [Kraków · mapped walks](http://localhost:5173/?d
 
 For a quieter example, open [Krynica Morska · mapped walk](http://localhost:5173/?demo=coast). The [Wejście 24 walk](docs/coastal-walk.md) has two edits: follow the paved approach onto sand, or stay on paving if the sand section is unsuitable. Each needs its own scout report.
 
+## Start somewhere else
+
+From Explore, select **Choose a worldwide location**. Place a start and subject on
+the world overview, enter their coordinates, or search the offline city index.
+Only the bundled walks have mapped pedestrian evidence. Elsewhere, SmartScout
+shows a rough walking allowance, not directions. The [world location study](docs/worldwide.md)
+does not produce a field guide or check airspace. You can compare two
+15-second diagrams for an everyday subject, but they are composition ideas,
+not pictures of the site. No live routing, aviation or access feed is connected.
+Optional AI estimates use only a browser model already installed on your
+device. The app does not download one.
+
+![An offline Nairobi study showing a rough estimate, not mapped walking directions](docs/screenshots/world-study.jpg)
+
+[Compare the two schematic treatments](docs/screenshots/world-schematic.jpg) from the same offline study.
+
 ## One morning in Kraków
 
 Select **Find shots**, check **A** and **C**, then press **Analyse & compare (2)**.

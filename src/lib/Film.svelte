@@ -5,7 +5,6 @@
 
   import { fps, type Clip } from './frames';
   export let clips: Clip[] | undefined = undefined;
-  export let packType = 'Standard';
   export let equipment = 'Phone or camera';
   export let shots: Shot[];
   export let id: string;
@@ -22,9 +21,6 @@
   let mounted = false;
   let origin = 0;
   let reduced = false;
-  let manual = false;
-  const manualUrl =
-    'https://dl.djicdn.com/downloads/DJI_Mini_3_Pro/UM/20240105/DJI_Mini_3_Pro_User_Manual_v1.6_EN.pdf#page=26';
   const time = (s: number) => '00:' + String(Math.floor(s)).padStart(2, '0');
   $: edit = shots[shots.length - 1].end;
   $: excerpts = shots.filter((s) => s.sampleStart != null);
@@ -121,76 +117,16 @@
   </div>
   <p>Original illustrated scenes · Simulated framing and light. Locations and access unverified.</p>
 </section>
-<h2>Shot list</h2>
-<p>{ground ? equipment : 'Creative only · Ground and aerial study'} · {edit} sec edit</p>
-{#if assisted}
-  <button class="style" on:click={() => (manual = !manual)}
-    >{manual ? 'Partly autonomous' : 'View manual alternatives'}</button
-  >
-  <p>
-    DJI Mini 3 Pro · {packType} pack · DJI Fly · QuickShots · Landscape 4K at 30 fps, MP4. Read before
-    flight. You start and supervise each shot in your drone app.
-  </p>
-  <p>
-    Illustrative budget · 2 min positioning, 3 min per complete move and return, 1 min handoff. {shots.filter(
-      (s) => s.mode,
-    ).length === 1
-      ? 'One move replaced by a 3 min ground take. Handoff on the ground.'
-      : ''} Allow separately for recovery and protected reserve.
-  </p>
-{/if}
-{#if id === 'S' && !ground}
-  <p>
-    Official review unresolved. Check current airspace, site conditions and pilot judgement. No
-    flight permission or aircraft controls.
-  </p>
-{/if}
+<h2>{ground ? 'Shot list' : 'Edit storyboard'}</h2>
+<p>{ground ? equipment : 'Creative storyboard only · Official review unresolved'} · {edit} sec edit</p>
 {#each shots as s, i}
   <article aria-current={current === s ? 'step' : undefined}>
-    <small>Stop {s.stop} · {time(s.start)}–{time(s.end)} edit</small>
+    <small>{ground ? 'Stop ' + s.stop + ' · ' : ''}{time(s.start)}–{time(s.end)} edit</small>
     <h3>{i + 1} · {s.title}</h3>
+    {#if ground}
     <strong>Record {s.take} sec · {s.allowance}</strong>
     <p>{s.cue}</p>
-    {#if s.mode && !manual}
-      <div class="mode">
-        <h4>QuickShots · {s.mode}</h4>
-        <p>
-          Red sail · {s.mode === 'Dronie'
-            ? 'Example distance 30 m. This setting says nothing about clearance or altitude.'
-            : 'Example direction clockwise. Skip if lateral clearance is uncertain.'}
-        </p>
-        <p>
-          Confirm the actual configuration, light, positioning, subject recognition, supervision,
-          official limits and clearance for the entire move and return. No side obstacle detection
-          during QuickShots. If unsure, use the manual alternative.
-        </p>
-        <a href={'#alternative-' + id + i}>Manual alternative</a>
-        <a href={manualUrl} target="_blank" rel="noreferrer"
-          >Manufacturer manual · Mini 3 Pro v1.6, pp. 24–25 ↗</a
-        >
-      </div>
-    {/if}
-    <p id={'alternative-' + id + i}>
-      <b>{id === 'S' ? 'Manual alternative' : 'Fallback'}</b> · {s.fallback}
-    </p>
-    {#if assisted}
-      {#if i === 0}
-        <p>
-          Finish the ground shot first. The pilot independently checks the site, official conditions
-          and battery allowance.
-        </p>
-      {:else if i === 1}
-        <p>
-          <b>Pilot handoff</b> · Confirm the first move has ended. Verify control and position, then recheck
-          tracking, surroundings, battery, return and official time left. If anything changes, omit the
-          next move. Each move needs a separate pilot decision. A cut triggers nothing.
-        </p>
-      {:else}
-        <p>
-          Supervise the full move and recovery. No loop or automatic retry. Review clips after
-          landing.
-        </p>
-      {/if}
+    <p><b>Fallback</b> · {s.fallback}</p>
     {/if}
     {#if s.sampleStart != null}
       <button class="jump" on:click={() => seek(s.sampleStart!)}
@@ -262,8 +198,7 @@
     margin-bottom: 6px;
   }
   .play,
-  .jump,
-  .style {
+  .jump {
     padding: 8px 14px;
     min-height: 44px;
     border: 1px solid #164aca;
@@ -297,8 +232,7 @@
       14px Menlo,
       monospace;
   }
-  h3,
-  h4 {
+  h3 {
     margin: 8px 0;
   }
   p {
@@ -309,21 +243,9 @@
     font-size: 14px;
     margin: 0;
   }
-  .mode {
-    background: #fff7e8;
-    padding: 12px;
-    border-radius: 10px;
-  }
-  .mode a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    color: #164aca;
-  }
   @media print {
     .transport,
     .jump,
-    .style,
     .screen {
       display: none;
     }

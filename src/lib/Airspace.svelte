@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { applyReview, draftFor, easa, pansa, polishDemoPlace, reviewState } from './airspace';
+  import { applyReview, draftFor, jurisdictionNotice, officialSites, reviewState } from './airspace';
   import type { Brief } from './brief';
   export let brief: Brief;
   export let saved = false;
@@ -18,13 +18,14 @@
     return () => { window.clearInterval(tick); window.removeEventListener('online',refresh); window.removeEventListener('offline',refresh); window.removeEventListener('focus',refresh); };
   });
   $: state = reviewState(brief, now, !online, saved);
-  $: poland = polishDemoPlace(brief.place);
+  $: sites = officialSites(brief.place);
 </script>
 
 <section aria-label="Official airspace review" class="airspace">
   <h3>Pilot’s airspace review</h3>
   <p><strong>{state.label}</strong> · {state.reason}</p>
   {#if !online}<p><strong>Offline: official check pending.</strong> The checklist stays on this device.</p>{/if}
+  {#if brief.window != null || brief.notes}<p>Reported constraints need a fresh official check. No aerial instructions are available here.</p>{/if}
   {#if brief.pilotReport || brief.notes}
     <p class="note"><strong>Recorded locally.</strong>
     {#if brief.pilotReport?.source}{brief.pilotReport.source}. {/if}
@@ -34,19 +35,18 @@
   <details>
     <summary>{revise ? 'Review inputs' : 'Review checklist and recorded details'}</summary>
     <p>{brief.place} · {brief.date} · {interval} (illustrative, Warsaw time). A camera subject or walking pin is not a flight area. The fictional study is not a real site check.</p>
-    {#if poland}
+    {#if sites}
       <ol>
         <li>Review the whole area and return, time, height, category and configured mass. Check current notices and site consent separately: the NOTAM display can lag, and some ground restrictions are absent.</li>
         <li>Use the official app for Check-In and any required mission approval or tower clearance. SmartScout cannot submit a flight or grant permission.</li>
         <li>Monitor official messages. Recheck changed limits or end the flight as instructed; close the Check-In after landing.</li>
       </ol>
-      {#if online}<a href={pansa} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Review in DroneTower</a>
+      {#if online}<a href={sites.dronemap} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open official DroneMap</a> · <a href={sites.dronetower} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Review in DroneTower</a>
         <p>Opens PANSA’s guidance, not a live check for this site. No plan, pin or notes are sent. Use the official app separately.</p>{/if}
     {:else}
-      <p>Use the aviation authority for the location. The Polish DroneTower handoff does not apply here.</p>
-      {#if online}<a href={easa} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">EASA guidance on geographic zones (Europe)</a>{/if}
+      <p>{jurisdictionNotice} Use the aviation authority for the location. No verified regional link is available here.</p>
     {/if}
-    {#if revise && poland}
+    {#if revise && sites}
       <form on:submit|preventDefault={() => revise?.(applyReview(brief,d))}>
         <p>Record what you checked, not credentials or private contact details. Changes return to selection; choose and analyse the idea again.</p>
         <label>Proposed area including return<input maxlength="240" bind:value={d.area}/></label>

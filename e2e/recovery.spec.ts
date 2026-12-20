@@ -45,13 +45,13 @@ test('retry restores the B sample while keeping the guide available', async ({ p
 test('a prohibited aerial sequence cannot enter the field via its ground revision without a fresh confirmation', async ({
   page,
 }) => {
-  await analyse(page, 'blocked', 'S');
-  await expect(page.locator('body')).toContainText('Reported prohibition');
+  await page.goto('/?demo=blocked');
+  await action(page, 'Find shots').click();
+  await expect(page.getByText('Aerial recommendations withheld')).toBeVisible();
+  await expect(idea(page, 'S')).toHaveCount(0);
   await assertNoOuting(page);
   await expect(page.getByRole('button', { name: 'Play sample', disabled: false })).toHaveCount(0);
-  await action(page, 'View ground alternative').click();
-  await assertNoOuting(page);
-  await action(page, 'Accept ground brief').click();
+  await action(page, 'Try ground shots').click();
   const ground = idea(page, 'S');
   await expect(ground).toBeVisible();
   await assertNoOuting(page);
@@ -71,24 +71,15 @@ for (const demo of ['sail', 'generic']) {
     if (demo === 'generic') await expect(page.locator('body')).toContainText('Duration unverified');
     await assertNoOuting(page);
     await action(page, 'View shots').click();
-    await expect(page.getByRole('heading', { name: 'Shot list' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Edit storyboard' })).toBeVisible();
     await expect(page.locator('body')).toContainText('Official review unresolved');
     await assertNoOuting(page);
-    const moves = page.getByRole('heading', { name: /QuickShots/ });
-    if (demo === 'generic') {
-      await expect(moves).toHaveCount(0);
-      await expect(action(page, 'View manual alternatives')).toHaveCount(0);
-    } else {
-      await expect(moves).toHaveText(['QuickShots · Dronie', 'QuickShots · Circle']);
-      await expect(page.getByText('Pilot handoff', { exact: true })).toBeVisible();
-      await expect(page.getByRole('link', { name: /Manufacturer manual/ })).toHaveCount(2);
-      await action(page, 'Jump to shot 3').click();
-      await action(page, 'View manual alternatives').click();
-      await expect(moves).toHaveCount(0);
-      await expect(page.locator('article[aria-current="step"] h3')).toContainText(
-        'Changing backdrop',
-      );
-    }
+    await expect(page.getByRole('heading', { name: /QuickShots/ })).toHaveCount(0);
+    await expect(action(page, 'View manual alternatives')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Manufacturer manual/ })).toHaveCount(0);
+    await expect(page.getByText('Aerial instructions unavailable',{exact:true})).toBeVisible();
+    await expect(page.locator('article[aria-current="step"]')).not.toContainText('Record');
+
   });
 }
 
@@ -97,16 +88,13 @@ test('a reported prohibition survives editing a ground alternative', async ({ pa
   await page.getByText('Review inputs').click();
   await page.getByLabel('Prohibition reported').check();
   await action(page, 'Apply and return to selection').click();
-  await idea(page, 'S').check();
-  await action(page, 'Analyse 1 idea').click();
-  await action(page, 'View ground alternative').click();
-  await action(page, 'Accept ground brief').click();
+  await expect(idea(page, 'S')).toHaveCount(0);
+  await action(page, 'Try ground shots').click();
   await action(page, 'Edit brief').click();
   await page.getByLabel('Include aerial shots').check();
   await action(page, 'Find shots').click();
-  await idea(page, 'S').check();
-  await action(page, 'Analyse 1 idea').click();
-  await expect(page.getByText(/Reported prohibition/)).toBeVisible();
+  await expect(idea(page, 'S')).toHaveCount(0);
+  await expect(page.getByText('Aerial recommendations withheld')).toBeVisible();
   await assertNoOuting(page);
 });
 
@@ -124,7 +112,7 @@ test('11-minute window rejects the full study and requires confirmation for a sh
   await expect(idea(page, 'S')).not.toBeChecked();
   await idea(page, 'S').check();
   await action(page, 'Analyse 1 idea').click();
-  await expect(page.getByText(/8 min planned airborne/)).toBeVisible();
+  await expect(page.getByText(/Creative storyboard only/)).toBeVisible();
   await action(page, 'Play sample').click();
   await action(page, 'Pause').click();
   await action(page, 'Jump to shot 2').click();
@@ -132,6 +120,6 @@ test('11-minute window rejects the full study and requires confirmation for a sh
   await expect(page.getByText(/Saved snapshot/)).toBeVisible();
   await expect(page.getByRole('slider')).toHaveValue('4');
   await expect(action(page, 'Play')).toBeVisible();
-  await expect(page.getByRole('heading', { name: /QuickShots/ })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: /QuickShots/ })).toHaveCount(0);
   await assertNoOuting(page);
 });

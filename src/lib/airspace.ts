@@ -4,8 +4,11 @@ import { localDate, localInstant } from './local-time';
 
 // Static source links only. Never append a place, plan ID, report or referrer.
 export const pansa = 'https://www.pansa.pl/en/dronetower/';
-export const easa = 'https://www.easa.europa.eu/en/the-agency/faqs/geographical-zones-where-i-can-fly';
+export const jurisdictionNotice = 'Local laws and requirements apply. You are responsible for checking and complying with them.';
 export const polishDemoPlace = (place: string) => [field, square, 'Krynica Morska'].includes(place);
+export function officialSites(place: string) {
+  return polishDemoPlace(place) ? { dronemap: 'https://dronemap.pansa.pl/', dronetower: pansa } : undefined;
+}
 
 type Fields = {
   area: string; height: string; mass: string; category: string;

@@ -82,10 +82,7 @@
           <p>{idea.condition}</p>
           {#if brief.aerial}
             <p>
-              {brief.packs} pack(s) · {brief.recovery == null
-                ? 'Duration unverified'
-                : airMinutes + ' min planned airborne'} · {result.shots.filter((s) => s.mode)
-                .length} assisted shots
+              Creative storyboard only. Aerial instructions unavailable.
             </p>
           {/if}
           <p>{result.reason}</p>
@@ -122,7 +119,7 @@
         {:else}<strong>Sample unavailable</strong><button on:click={retry}>Retry sample</button
           >{/if}
         <button on:click={() => open(false)}>View shots</button>
-        <button disabled={result.status !== 'Eligible'} on:click={choose}>Choose this plan</button>
+        <button disabled={brief.aerial || result.status !== 'Eligible'} on:click={choose}>Choose this plan</button>
       </div>
       {#if idea.id === 'B' && !result.quiet}
         <button class="link" on:click={() => (proposal = !proposal)}>Make it quieter</button>
@@ -136,11 +133,10 @@
       {/if}
     {/if}
     {#if brief.aerial}
-      <Airspace {brief} {revise} interval={clock(arrival + 15) + '–' + clock(arrival + 15 + airMinutes)} />
+      <Airspace {brief} {revise} interval={brief.start + '–' + brief.end + ' outing'} />
       {#if !brief.prohibited && brief.assisted && brief.circle && brief.dronie && brief.window != null && brief.window < airMinutes && brief.window >= airMinutes - 4}
         <p>
-          Replace Circle with a ground ending. Allow {airMinutes - 4} min airborne and 4 min for the ground
-          shot and handoff. The outing still takes {result.total} min. Review remains unresolved.
+          Try a different edit with an ending filmed from the ground. Official review stays unresolved; this does not supply aerial instructions.
         </p>
         <button on:click={() => revise({ ...brief, circle: false })}>Accept ground ending</button>
       {/if}
