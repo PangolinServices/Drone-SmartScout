@@ -1,0 +1,498 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { dev } from '$app/environment';
+  import { initialBrief, field, square, type Brief } from '$lib/brief';
+  import { discover, Planner, type Idea, type Result } from '$lib/planner';
+  import { listPlans, savePlan, removePlan, type Guide } from '$lib/saved';
+  import Explore from '$lib/Explore.svelte';
+  import Atlas from '$lib/Atlas.svelte';
+  import Card from '$lib/Card.svelte';
+  import GuideView from '$lib/Guide.svelte';
+  import './style.css';
+
+  const demos: Record<string, string> = {
+    krakow: 'Kraków at first light',
+    four: 'Four ideas',
+    dry: 'Dry paving',
+    barrier: 'Walking barrier',
+    retry: 'Sample retry',
+    long: '30-second edit',
+    sail: 'Red sail',
+    generic: 'Generic drone',
+    blocked: 'Prohibited area',
+  };
+  type Screen = 'explore' | 'select' | 'compare' | 'film' | 'field' | 'saved';
+  let screen: Screen = 'explore',
+    demo = '',
+    revision = 0;
+  let brief = initialBrief(''),
+    ideas: Idea[] = [],
+    selected: string[] = [],
+    focus = '',
+    slow = '',
+    failRoute = '';
+  let planner = new Planner(brief, 0),
+    guide: Guide | undefined,
+    library: Guide[] = [];
+  let menu: HTMLDetailsElement;
+  let saving = false,
+    offline = false,
+    cached = false,
+    autoplay = false,
+    message = '',
+    fromLibrary = false;
+  let scroll = 0,
+    last = '',
+    confirmDelete = '',
+    sort = false;
+  $: display = guide?.brief ?? brief;
+  $: answers = planner.results;
+  $: eligible = answers.filter((r) => r.status === 'Eligible').length;
+  $: heading = planner.busy
+    ? 'Checking your ideas'
+    : eligible === selected.length
+      ? ['', 'Your film plan', 'Two ways to film', 'Three ways to film'][eligible]
+      : answers.map((r) => r.id + ' · ' + r.status).join(' / ');
+  $: rows = sort ? [...ideas].sort((a, b) => a.first - b.first) : ideas;
+  $: shown =
+    screen === 'select'
+      ? rows
+      : screen === 'compare'
+        ? ideas.filter((i) => selected.includes(i.id))
+        : [];
+  async function refresh() {
+    try {
+      library = (await listPlans()).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    } catch {
+      message = 'Local storage unavailable. Print your guide before leaving.';
+    }
+  }
+  onMount(() => {
+    const name = new URLSearchParams(location.search).get('demo') ?? '';
+    demo = Object.hasOwn(demos, name) ? name : '';
+    brief = initialBrief(demo);
+    if (name && !demo) message = 'Unknown demo. Choose an example from Sample data.';
+    refresh();
+    const network = () => (offline = !navigator.onLine);
+    network();
+    window.addEventListener('offline', network);
+    window.addEventListener('online', network);
+    if (!dev && 'serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('/service-worker.js')
+        .then(() => navigator.serviceWorker.ready)
+        .then(() => (cached = true))
+        .catch(() => (cached = false));
+    }
+    return () => {
+      planner.cancel();
+      window.removeEventListener('offline', network);
+      window.removeEventListener('online', network);
+    };
+  });
+  async function move(to: Screen, anchor = '') {
+    if (menu) menu.open = false;
+    screen = to;
+    message = '';
+    focus = '';
+    confirmDelete = '';
+    await tick();
+    const dest = document.getElementById(anchor || 'panel');
+    dest?.focus({ preventScroll: true });
+    if (anchor) dest?.scrollIntoView({ block: 'center' });
+    else window.scrollTo(0, 0);
+  }
+  function edit() {
+    planner.cancel();
+    guide = undefined;
+    selected = [];
+    move('explore');
+  }
+  function reset() {
+    brief = initialBrief(demo);
+    revision++;
+    edit();
+    planner = new Planner(brief, revision);
+  }
+  function find(next = brief) {
+    planner.cancel();
+    brief = next;
+    ideas = discover(brief);
+    selected = [];
+    sort = false;
+    slow = failRoute = '';
+    last = '';
+    planner = new Planner(brief, ++revision, () => (planner = planner));
+    move('select');
+  }
+  function toggle(id: string) {
+    last = id;
+    if (selected.includes(id)) selected = selected.filter((x) => x !== id);
+    else if (selected.length < 3) selected = [...selected, id];
+  }
+  function locate(id: string) {
+    focus = id;
+    const element = document.getElementById('idea-' + id);
+    if (element?.matches(':disabled')) element.closest('label')?.focus({ preventScroll: true });
+    else element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: 'center' });
+  }
+  function confirm() {
+    planner.slow = slow;
+    planner.failRoute = failRoute;
+    if (screen !== 'select' || !planner.confirm(selected, revision)) return;
+    scroll = window.scrollY;
+    failRoute = '';
+    move('compare');
+  }
+  async function change() {
+    planner.cancel();
+    await move('select');
+    window.scrollTo(0, scroll);
+    if (last) document.getElementById('idea-' + last)?.focus({ preventScroll: true });
+  }
+  function open(idea: Idea, r: Result, play: boolean, fieldView = false) {
+    if (!r.shots.length || (fieldView && r.status !== 'Eligible')) return;
+    autoplay = play;
+    fromLibrary = false;
+    guide = {
+      key: '',
+      savedAt: '',
+      brief: structuredClone(brief),
+      idea,
+      result: r,
+      elapsed: 0,
+      next: 0,
+      skipped: [],
+      finished: false,
+      started: false,
+    };
+    move(fieldView ? 'field' : 'film', play ? 'player' : '');
+  }
+  function choose() {
+    if (guide?.result.status !== 'Eligible') return;
+    autoplay = false;
+    move('field');
+  }
+  function back() {
+    const id = guide?.idea.id;
+    guide = undefined;
+    move(fromLibrary ? 'saved' : 'compare', fromLibrary ? '' : 'idea-' + id);
+  }
+  async function persist(g: Guide) {
+    try {
+      await savePlan(g);
+      await refresh();
+    } catch {
+      message = 'Could not save on this device. Print a copy.';
+      if (guide?.key === g.key) guide = { ...guide, key: '', savedAt: '' };
+    }
+  }
+  async function save() {
+    if (!guide || guide.key || saving) return;
+    saving = true;
+    const original = guide;
+    try {
+      const snapshot = { ...original, key: crypto.randomUUID(), savedAt: new Date().toISOString() };
+      await savePlan(snapshot);
+      if (guide?.result === original.result && !guide.key) {
+        const changed = guide !== original;
+        guide = { ...guide, key: snapshot.key, savedAt: snapshot.savedAt };
+        if (changed) await persist(guide);
+      }
+      await refresh();
+    } catch {
+      message = 'Save failed. Print a copy for offline use.';
+    } finally {
+      saving = false;
+    }
+  }
+  function update(g: Guide) {
+    guide = g;
+    if (g.key) persist(g);
+  }
+  function saved() {
+    planner.cancel();
+    guide = undefined;
+    move('saved');
+    refresh();
+  }
+  async function erase(key: string) {
+    try {
+      await removePlan(key);
+      confirmDelete = '';
+      await refresh();
+    } catch {
+      message = 'Could not delete the saved plan.';
+    }
+  }
+</script>
+
+<svelte:head
+  ><title
+    >Drone SmartScout by Pangolin Services · {screen === 'explore'
+      ? 'Explore'
+      : screen === 'compare'
+        ? heading
+        : screen === 'saved'
+          ? 'Saved plans'
+          : (guide?.idea.title ?? 'Choose ideas')}</title
+  ></svelte:head
+>
+<svelte:window
+  on:keydown={(e) => {
+    if (e.key === 'Escape' && menu.open) {
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
+    }
+  }}
+  on:click={(e) => {
+    if (!menu.contains(e.target as Node)) menu.open = false;
+  }}
+  on:focusin={(e) => {
+    if (!menu.contains(e.target as Node)) menu.open = false;
+  }}
+/>
+<header>
+  <button class="brand" on:click={edit} aria-label="Drone SmartScout by Pangolin Services">
+    <img src="/mark.svg" alt="" width="44" height="44" />
+    <span>Drone SmartScout<small>by Pangolin Services</small></span>
+  </button>
+  <nav aria-label="Project">
+    <details class="examples" bind:this={menu}>
+      <summary>Sample data</summary>
+      <div>
+        <strong>Local examples</strong>
+        {#each Object.entries(demos) as [key, title]}
+          <a data-sveltekit-reload href={'/?demo=' + key}>{title}</a>
+        {/each}
+        <button
+          class="link"
+          on:click={(e) => {
+            e.currentTarget.closest('details')?.removeAttribute('open');
+            reset();
+          }}>Reset demo</button
+        >
+        <small
+          >Marcin Zaranski · Pangolin Services · Design B illustrations from the project archive.
+          MIT for original code.</small
+        >
+      </div>
+    </details>
+    <span class="equipment">{display.aerial ? 'Aerial study' : 'Ground shots'}</span>
+    <button class="link saved" on:click={saved}
+      >Saved{library.length ? ' (' + library.length + ')' : ''}</button
+    >
+  </nav>
+</header>
+{#if offline}<div role="status" class="notice">Offline · Recheck conditions before reuse</div>{/if}
+{#if message}<div role="alert" class="notice">{message}</div>{/if}
+<main class:explore={screen === 'explore'} class:single={screen === 'saved'}>
+  {#if screen !== 'saved'}
+    <Atlas
+      field={display.place === field}
+      explore={screen === 'explore'}
+      ideas={shown}
+      result={guide?.result}
+      {focus}
+      {selected}
+      {locate}
+      pin={() => {
+        brief.place = display.place === field ? field : square;
+        brief.manual = [...new Set([...(brief.manual ?? []), 'place'])];
+      }}
+    />
+  {/if}
+  <div id="panel" tabindex="-1">
+    {#if screen === 'explore'}
+      {#key revision}<Explore bind:brief find={() => find()} />{/key}
+    {:else if screen === 'saved'}
+      <button class="link" on:click={edit}>Back to Explore</button>
+      <h1>Saved on this device</h1>
+      <p>These are local snapshots. Browser storage can be cleared. Print a copy for the field.</p>
+      {#if !library.length}<p>No saved plans yet.</p>{/if}
+      {#each library as item (item.key)}
+        <section class="box">
+          <h2>{item.idea.title}</h2>
+          <p>
+            {item.result.status} · {item.brief.place} · Saved {new Date(
+              item.savedAt,
+            ).toLocaleString()}
+          </p>
+          <div class="actions">
+            <button
+              on:click={() => {
+                guide = item;
+                autoplay = false;
+                fromLibrary = true;
+                move(item.result.status === 'Eligible' ? 'field' : 'film');
+              }}>{item.result.status === 'Eligible' ? 'Open field guide' : 'Open study'}</button
+            >
+            {#if confirmDelete === item.key}
+              <button on:click={() => erase(item.key)}>Confirm delete</button><button
+                on:click={() => (confirmDelete = '')}>Cancel</button
+              >
+            {:else}<button class="link" on:click={() => (confirmDelete = item.key)}>Delete</button
+              >{/if}
+          </div>
+        </section>
+      {/each}
+    {:else if guide}
+      <button class="link" on:click={back}
+        >{fromLibrary ? 'Back to saved' : 'Back to comparison'}</button
+      >
+      {#key screen + guide.idea.id}
+        <GuideView
+          g={guide}
+          fieldView={screen === 'field'}
+          {autoplay}
+          {offline}
+          {cached}
+          {saving}
+          {save}
+          {update}
+          {choose}
+        />
+      {/key}
+    {:else}
+      <h1>{screen === 'select' ? 'Choose up to 3 ideas' : heading}</h1>
+      <div class="spread">
+        <strong>{brief.place}</strong><button class="link" on:click={edit}>Edit brief</button>
+      </div>
+      <div class="context">
+        19 Dec 2026 · {brief.start}–{brief.end} Europe/Warsaw<br />Within {brief.walk} min on foot · {brief.total}
+        min {brief.returnTrip ? 'including return' : 'one-way'} · {brief.target} sec film
+      </div>
+      {#if screen === 'select'}
+        {#if !ideas.length}
+          <h2>No matches</h2>
+          <p>
+            {brief.walk < 2
+              ? 'The nearest first stop needs a 2-minute walk.'
+              : 'Try the Kraków example with a 15-second film and a five-minute walk.'}
+          </p>
+        {:else}
+          <p>
+            We’ll check timing and light, then make a sample film and shot list for each idea you
+            choose.
+          </p>
+          {#if ideas.length > 1}<button class="link" on:click={() => (sort = !sort)}
+              >{sort ? 'Original order' : 'Shortest walk first'}</button
+            >{/if}
+          {#each rows as idea (idea.id)}
+            <label
+              tabindex="-1"
+              class="choice"
+              class:checked={selected.includes(idea.id)}
+              class:focused={focus === idea.id}
+              on:focusin={() => (focus = idea.id)}
+              on:mouseenter={() => (focus = idea.id)}
+            >
+              <span class="key">{idea.id}</span>
+              <span
+                ><strong>{idea.title}</strong><span>{idea.story}</span>
+                <small
+                  >{brief.aerial ? 'Aerial requested' : brief.equipment} · About {idea.first} min on foot</small
+                >
+                <small>{idea.condition}</small>
+                {#if brief.hidden}<small
+                    >Angle tip · {{
+                      A: 'Follow a single slat into the street.',
+                      B: 'Use the curve as a frame inside the frame.',
+                      C: 'Let the sky appear below your feet.',
+                      D: 'Repeat the dial in the tower silhouette.',
+                      S: 'Match the seam to the edge of the sail.',
+                    }[idea.id]}</small
+                  >{/if}</span
+              >
+              <input
+                id={'idea-' + idea.id}
+                type="checkbox"
+                aria-label={idea.id + ' · ' + idea.title}
+                checked={selected.includes(idea.id)}
+                disabled={selected.length >= 3 && !selected.includes(idea.id)}
+                on:change={() => toggle(idea.id)}
+              />
+            </label>
+          {/each}
+          {#if demo}
+            <details>
+              <summary>Demo controls</summary>
+              <label
+                >Slow result <select bind:value={slow}
+                  ><option value="">None</option>{#each ideas as i}<option>{i.id}</option
+                    >{/each}</select
+                ></label
+              >
+              <label
+                >Fail route once <select bind:value={failRoute}
+                  ><option value="">None</option>{#each ideas as i}<option>{i.id}</option
+                    >{/each}</select
+                ></label
+              >
+            </details>
+          {/if}
+          <div class="dock">
+            <div class="spread">
+              <strong aria-live="polite">{selected.length} of 3</strong>
+              {#if selected.length}<button class="link" on:click={() => (selected = [])}
+                  >Clear selection</button
+                >{:else}Choose at least one idea.{/if}
+            </div>
+            {#if selected.length === 3}<small>Remove one idea to choose another.</small>{/if}
+            <div class="picks">
+              {#each selected as id}<button
+                  title={ideas.find((i) => i.id === id)?.title}
+                  aria-label={'Remove ' + id}
+                  on:click={() => toggle(id)}
+                  >{id} · {ideas.find((i) => i.id === id)?.title} ×</button
+                >{/each}
+            </div>
+            <button class="primary" disabled={!selected.length || planner.busy} on:click={confirm}
+              >{selected.length === 1
+                ? 'Analyse 1 idea'
+                : selected.length
+                  ? 'Analyse & compare (' + selected.length + ')'
+                  : 'Analyse & compare'}</button
+            >
+          </div>
+        {/if}
+      {:else}
+        <div class="spread">
+          <span role="status"
+            >{answers.length} of {selected.length} checked · {answers.filter((r) => r.sample)
+              .length} samples ready</span
+          >
+          <button class="link" on:click={change}
+            >{planner.busy ? 'Cancel' : 'Change selection'}</button
+          >
+        </div>
+        {#each selected as id (id)}
+          {@const idea = ideas.find((i) => i.id === id)!}
+          {@const result = answers.find((r) => r.id === id)}
+          <Card
+            {idea}
+            {brief}
+            {result}
+            recommended={planner.recommended === id}
+            active={focus === id}
+            stage={planner.stages[id]}
+            mark={() => (focus = id)}
+            open={(play) => result && open(idea, result, play)}
+            choose={() => result && open(idea, result, false, true)}
+            retry={() => planner.retry(id)}
+            refine={() => planner.refine(id)}
+            revise={(b) => find(b)}
+          />
+        {/each}
+      {/if}
+    {/if}
+    {#if demo && screen !== 'saved'}
+      <details class="trace">
+        <summary>Demo trace</summary><output
+          >{planner.trace.join(' · ') || 'No detailed work'}</output
+        >
+      </details>
+    {/if}
+  </div>
+</main>

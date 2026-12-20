@@ -1,0 +1,194 @@
+<script lang="ts">
+  import type { Guide } from './saved';
+  import { remaining } from './saved';
+  import Film from './Film.svelte';
+  export let g: Guide;
+  export let saving: boolean,
+    fieldView: boolean,
+    autoplay: boolean,
+    offline: boolean,
+    cached: boolean;
+  export let update: (v: Guide) => void, save: () => void, choose: () => void;
+  let previous: number | undefined;
+  $: r = g.result;
+  $: b = g.brief;
+  $: budget = remaining(g);
+  $: shot = r.shots[previous ?? g.next];
+  let sampleOpen = autoplay;
+  function advance(skip = false) {
+    if (!shot) return;
+    let next = g.next + 1;
+    while (skip && r.shots[next]?.stop === shot.stop) next++;
+    update({
+      ...g,
+      next,
+      nextAt: g.elapsed,
+      skipped: skip ? [...g.skipped, shot.stop] : g.skipped,
+    });
+  }
+</script>
+
+<div class="eyebrow">{fieldView ? 'Field guide' : 'Shot list'} · {r.status} · {r.id}</div>
+<h1>{g.idea.title}</h1>
+<p><strong>{b.place}</strong> · {b.date} · {b.start}–{b.end} Europe/Warsaw</p>
+<p>
+  {b.mood} · {b.subject} · {b.equipment} · {b.walk} min from start · {r.total} min {b.returnTrip
+    ? 'including return'
+    : 'one-way'} · {b.target} sec film
+</p>
+{#if g.savedAt}<p>
+    Saved snapshot · {new Date(g.savedAt).toLocaleString()} · Recheck before reuse.
+  </p>{/if}
+<p>
+  Simulated light and weather · 19 Dec 2026, 07:55. {offline || g.savedAt
+    ? 'Stale · Recheck access and conditions.'
+    : 'Unverified locations.'}
+</p>
+{#if b.aerial}
+  <section>
+    <strong>Creative only · {b.model} · {b.packs} pack(s)</strong>
+    <p>{r.reason} {b.notes}</p>
+    <p>
+      Pack estimate {b.endurance ?? 'unknown'} · reserve {b.reserve ?? 'unknown'} · recovery {b.recovery ??
+        'unknown'} min. Review pending. Check the entire area, return, time, height, category, mass and
+      local restrictions in DroneTower. No permission or aircraft control.
+    </p>
+  </section>
+{/if}
+{#if fieldView}
+  <section class="clock">
+    <strong
+      >Demo clock · 08:{String(budget.deadline - budget.left - 480).padStart(2, '0')} · {budget.left}
+      min left</strong
+    >
+    <p>
+      Deadline 08:{String(budget.deadline - 480).padStart(2, '0')} local · Best light 08:0{r.first}–08:{String(
+        r.first + 5,
+      ).padStart(2, '0')}
+    </p>
+    {#if !g.started}
+      <button class="primary" on:click={() => update({ ...g, started: true })}>Start outing</button>
+    {:else if g.finished || !shot}
+      <h2>{g.finished ? 'Finished early' : 'Shot list complete'}</h2>
+      <p>{r.back ? 'Allow ' + r.back + ' min to return.' : 'Finish at the last stop.'}</p>
+    {:else}
+      <div class="actions">
+        {#each [1, 5] as n}<button
+            disabled={budget.left === 0}
+            on:click={() => update({ ...g, elapsed: g.elapsed + Math.min(n, budget.left) })}
+            >Advance {n} min</button
+          >{/each}
+      </div>
+      <p>
+        Remaining · {budget.walking} min walking + {budget.setup} setup + {Math.min(
+          budget.available,
+          budget.filming,
+        )} filming + {budget.reserve} protected for wrap, return and contingency.
+      </p>
+      {#if budget.shortfall && !budget.cut}<p>
+          Trim retakes by {budget.shortfall} min to protect the return.
+        </p>{/if}
+      {#if budget.cut}<p role="alert">
+          <strong>Finish early. Prioritise return.</strong> Shots at risk · {budget.lost.join(
+            ', ',
+          )}. Return allowance {r.back} min.
+        </p>{/if}
+      <h2>Stop {shot.stop} · Shot {(previous ?? g.next) + 1} · {shot.title}</h2>
+      <p>{shot.cue}</p>
+      <p>Record {shot.take} sec. {shot.fallback}</p>
+      <div class="actions">
+        {#if (previous ?? g.next) > 0}<button on:click={() => (previous = (previous ?? g.next) - 1)}
+            >Back</button
+          >{/if}
+        {#if previous != null}<button on:click={() => (previous = undefined)}
+            >Return to current shot</button
+          >
+        {:else}
+          <button disabled={budget.cut} class="primary" on:click={() => advance()}>Next shot</button
+          >
+          <button on:click={() => advance(true)}>Skip stop</button>
+        {/if}
+        <button on:click={() => update({ ...g, finished: true })}>Finish early</button>
+      </div>
+    {/if}
+    {#if g.skipped.length}<p>Skipped stops · {g.skipped.join(', ')}</p>{/if}
+  </section>
+{/if}
+<h2>Walking plan</h2>
+<p>From {b.place} · {r.breakdown} min.</p>
+{#each r.approaches as minutes, i}
+  <p>
+    <strong>Stop {i + 1} · {r.shots.find((s) => s.stop === i + 1)?.title}</strong> · {minutes} min from
+    start. {i ? 'Walk ' + r.transfer + ' min from stop 1.' : ''}
+    {r.shots.find((s) => s.stop === i + 1)?.cue}
+  </p>
+{/each}
+<p>
+  {r.back
+    ? 'Follow the return leg to the start · ' + r.back + ' min.'
+    : b.returnTrip
+      ? 'Finish at the start.'
+      : 'Finish at stop ' + r.approaches.length + '.'}
+</p>
+{#if !g.savedAt && (fieldView || b.aerial)}
+  <p>
+    <small
+      >Saving keeps the brief, notes and progress in this browser. Anyone using this profile can
+      reopen them, even offline.</small
+    >
+  </p>
+{/if}
+<div class="actions">
+  {#if !fieldView}<button class="primary" disabled={r.status !== 'Eligible'} on:click={choose}
+      >Choose this plan</button
+    >{/if}
+  {#if !g.savedAt && (fieldView || b.aerial)}<button disabled={saving} on:click={save}
+      >{saving ? 'Saving…' : b.aerial ? 'Save as a study' : 'Save on this device'}</button
+    >{/if}
+  <button on:click={() => window.print()}>Print guide</button>
+</div>
+{#if g.savedAt}<p>
+    {cached ? 'Offline guide and illustrations cached.' : 'Offline cache unconfirmed.'} Browser storage
+    may be cleared. Keep a print copy.
+  </p>{/if}
+{#if fieldView}<button class="link" on:click={() => (sampleOpen = !sampleOpen)}
+    >{sampleOpen ? 'Hide sample' : 'Review sample and shots'}</button
+  >{/if}
+<div class:fold={fieldView && !sampleOpen}>
+  {#if !fieldView || sampleOpen}
+    <Film
+      packType={b.packType}
+      equipment={b.equipment}
+      shots={r.shots}
+      id={r.id}
+      clips={r.clips}
+      {autoplay}
+      available={r.sample}
+      assisted={r.assisted}
+      quiet={r.quiet}
+      dry={b.demo === 'dry'}
+      ground={!b.aerial}
+    />
+  {:else}
+    {#each r.shots as s, i}<h3>{i + 1} · {s.title} · Stop {s.stop}</h3>
+      <p>Edit {s.start}–{s.end}s · Record {s.take}s. {s.cue} {s.fallback}</p>{/each}
+  {/if}
+</div>
+
+<style>
+  section {
+    padding: 16px;
+    border: 1px solid var(--blue);
+    border-radius: 16px;
+    background: white;
+    margin: 20px 0;
+  }
+  h2 {
+    margin-top: 18px;
+  }
+  @media screen {
+    .fold {
+      display: none;
+    }
+  }
+</style>

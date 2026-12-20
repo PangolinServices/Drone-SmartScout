@@ -1,51 +1,114 @@
-# Drone SmartScout
+<p align="center">
+  <img src="static/mark.svg" width="56" alt="">
+</p>
+<h1 align="center">Drone SmartScout</h1>
+<p align="center">
+  Plan a short film around the time you have.<br>
+  <sub>by Pangolin Services · Created by Marcin Zaranski</sub>
+</p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#one-morning-in-kraków">Kraków walkthrough</a> ·
+  <a href="docs/examples.md">Nine demos</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-by Pangolin Services · Created by Marcin Zaranski
+![A Kraków filming brief beside an illustrated map of Rynek Główny](docs/screenshots/explore.jpg)
 
-You have 45 minutes in Kraków before the shops open. Every shot has to be
-within a five-minute walk of Rynek Główny. What can you film and still get
-back on time?
+You have 45 minutes before the shops open. Every shot needs to be within
+a five-minute walk of the square. Do you wait for light on the shutters
+or look for the skyline in a puddle?
 
-Drone SmartScout is a location scouting and shot planning project for
-filmmakers. The first prototype will pair an illustrated preview with
-directions you can follow on foot, with a phone or a camera.
+Drone SmartScout helps filmmakers compare ideas, preview the cuts and
+take a shot list into the field. A phone or camera is enough.
 
-**In design.** There’s no runnable build yet. The first release will use
-local examples with simulated routes, weather and light.
+**Milestone 1 is a working prototype.** The nine examples use simulated
+walks, weather and light. The illustrations are placeholders. Aerial
+ideas are studies only. The app cannot control a drone or grant permission
+to fly.
 
-## A 15-second film in three shots
+## Quick start
 
-*Before the shutters lift* is one of the proposed Kraków examples.
+With Node.js 22.16 and npm 10.9, run the following in a terminal.
+No account, API key or external map service is needed.
 
-| Edit | Where to stand | What to film |
+```sh
+git clone https://github.com/PangolinServices/Drone-SmartScout.git
+cd Drone-SmartScout
+npm ci
+npm run dev
+```
+
+Open [the Kraków example](http://localhost:5173/?demo=krakow). If Vite
+prints a different port, use that address and choose **Try this example**.
+
+## One morning in Kraków
+
+Select **Find shots**, check **A** and **C**, then press **Analyse & compare (2)**.
+A works even if the paving is dry. C starts in a reflection and can use a
+shop window instead. Each idea is a separate outing.
+
+<p align="center">
+  <img src="docs/screenshots/compare.jpg" width="31%" alt="Compare two ideas and see the recommended shutter scene">
+  <img src="docs/screenshots/sample.jpg" width="31%" alt="The illustrated street reveal at eight seconds with its storyboard and shot list">
+  <img src="docs/screenshots/field.jpg" width="31%" alt="The field guide for shot two with 40 minutes remaining">
+</p>
+
+### Before the shutters lift
+
+Play **A**. The first shot lasts four seconds in the edit. The guide asks
+you to record eight, leaving room to trim the take.
+
+| In the edit | Where to stand | What to film |
 | --- | --- | --- |
-| 0–4 s | Facing a closed shopfront | Hold on the latch as light catches one edge. |
-| 4–10 s | Same spot | Keep the shutter on the left and widen to reveal the row of shops. |
-| 10–15 s | Looking down the street | Match the roofline from the previous shot. Hold still as the street brightens. |
+| 0–4 s | Facing the shopfront | Hold on the latch. Cut on the glint. |
+| 4–10 s | Same spot | Keep the shutter on the left as the street comes into view. |
+| 10–15 s | Looking down the street | Match the roofline and hold the brighter end of the street still. |
 
-The example allows 12 minutes for walking, 3 for setup, 25 for filming
-and 5 in reserve. If a barrier puts the second stop six minutes from the
-square, the idea fails the walking limit even when the round trip still fits.
+The outing allows 12 minutes for walking, 3 for setup, 25 for filming and
+5 in reserve. Try [the barrier example](docs/examples.md#walking-and-weather)
+to see why the same 45-minute plan can still fail the walking limit.
 
-## What the first prototype will do
+## Take the guide offline
 
-1. Describe the outing or edit the same brief in a form.
-2. Browse ideas on an illustrated map. Confirm up to three for detailed checks.
-3. Compare walks, play the prepared films and read the matching shot lists.
-4. Choose one outing and save its field guide on the device for offline use.
+Stop the development server and run the production preview. The service
+worker runs in production builds on localhost or HTTPS.
 
-Ground filming is the default. Optional aerial studies are advisory.
-Drone SmartScout will neither control aircraft nor grant flight permission.
+```sh
+npm run build
+npm run preview
+```
 
-## Contributing
+1. Open [the production preview](http://localhost:4173/?demo=krakow) and choose a plan.
+2. Select **Save on this device** and wait for the offline cache confirmation.
+3. Disconnect, reload the same address and open **Saved**. The sample and checklist use separate clocks.
 
-[Suggest a scenario](https://github.com/PangolinServices/Drone-SmartScout/issues/new)
-with a public starting point, a time limit and the shot you want to make.
-Please leave out private addresses and precise personal location data.
-See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
+Anyone using that browser profile can reopen saved briefs, notes and
+progress. Delete them under **Saved**. Browsers can evict local data, so
+use **Print guide** for a field copy.
 
-## License and credits
+## How it works
 
-The [MIT license](LICENSE) applies to original project code.
-Artwork, fonts and map data are excluded. See [Credits](CREDITS.md)
-for attribution and reuse details.
+The [brief](src/lib/brief.ts) keeps prompt and form edits together.
+The [planner](src/lib/planner.ts) checks only the one to three confirmed
+ideas. It checks the walk to each stop separately from the whole outing.
+The [shot sheet](src/lib/shots.ts) supplies both the written guide and
+the [timed SVG frames](src/lib/frames.ts). Pressing Play starts no new
+planning work.
+
+Built with SvelteKit and TypeScript. [Run the tests](CONTRIBUTING.md#local-checks)
+or [explore all nine scenarios](docs/examples.md).
+
+## Contribute a filming problem
+
+What shot did you nearly miss because of a detour, a closing gate or a
+change in the light? [Suggest a scenario](https://github.com/PangolinServices/Drone-SmartScout/issues/new?template=filming-scenario.md)
+using a public landmark and the time you had.
+
+[Contribution guide](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
+
+## License
+
+Original code © 2026 Marcin Zaranski, released under the [MIT license](LICENSE).
+Project artwork and screenshots are **all rights reserved**. Fonts and map
+data are separate from the code license. See [Credits](CREDITS.md).
