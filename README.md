@@ -64,6 +64,10 @@ device. The app does not download one.
 
 [Compare the two schematic treatments](docs/screenshots/world-schematic.jpg) from the same offline study.
 
+English is the default. Choose **Atlas świata po polsku** for Polish in the
+World study only. The Kraków and coastal planner and field guide remain in
+English. [Language scope](docs/world-language.md).
+
 ## One morning in Kraków
 
 Select **Find shots**, check **A** and **C**, then press **Analyse & compare (2)**.
@@ -110,6 +114,13 @@ progress. Delete them under **Saved**. Browsers can evict local data, so
 use **Print guide** for a field copy. After an update, close all SmartScout tabs
 and installed-app windows, then reopen. This lets the new offline version
 replace the previous one.
+
+## Field validation
+
+The [two-site test card](docs/field-validation/M4-two-site-test-card.md) and
+[dry browser evidence](docs/field-validation/M4-dry-compatibility.md) separate
+simulated checks from real field observations. Physical device, field and
+novice testing are still pending.
 
 ## How it works
 

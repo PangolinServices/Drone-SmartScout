@@ -293,12 +293,17 @@ small,
   color: #42536d;
 }
 .dock {
-  position: sticky;
-  bottom: 0;
   background: var(--paper);
   border-top: 1px solid var(--rule);
   padding: 6px 0 max(12px, env(safe-area-inset-bottom));
-  z-index: 3;
+}
+/* Keep oversized or short-viewport controls in normal document flow. */
+@media screen and (min-height: 28em) {
+  .dock.fits-viewport {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+  }
 }
 .dock .picks button {
   font-size: 0.94rem;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { Guide } from './saved';
   import { remaining } from './saved';
   import Airspace from './Airspace.svelte';
@@ -41,6 +41,22 @@
   $: ended = Boolean(r.window && wall >= r.window.deadline);
   $: late = Boolean(r.window && !g.started && wall >= r.window.start + minute);
   $: rehearsal = Boolean(r.walk && (g.savedAt || offline || !r.window || ended || late || g.startedAsRehearsal));
+  let stepHeading: HTMLHeadingElement;
+  let progress = '';
+  async function changeStep(change: () => void) {
+    const control = document.activeElement;
+    change();
+    await tick();
+    if (!stepHeading?.isConnected) return;
+    if (control && !control.isConnected && document.activeElement === document.body) {
+      // The action disappeared. Read its new heading once, then Tab from there.
+      progress = '';
+      stepHeading.focus();
+    } else if (shot && !g.finished) {
+      // Next/Skip may survive the update. Keep focus and announce only the new shot.
+      progress = `Showing shot ${(previous ?? g.next) + 1} of ${r.shots.length}: ${shot.title}.`;
+    }
+  }
   function startGuide() {
     // A click can be delivered before the wall-clock timer or visibility event.
     // Do not convert a click on "Start outing" into an implicit rehearsal.
@@ -49,7 +65,7 @@
     const mustRehearse = rehearsalAt(at);
     wall = at;
     if (mustRehearse && !before) return;
-    update({ ...g, started: true, startedAsRehearsal: mustRehearse });
+    changeStep(() => update({ ...g, started: true, startedAsRehearsal: mustRehearse }));
   }
   $: now = (r.window?.start ?? 0) + budget.elapsed * minute;
   $: nextLight = (() => {
@@ -68,12 +84,12 @@
     if (!shot) return;
     let next = g.next + 1;
     while (skip && r.shots[next]?.stop === shot.stop) next++;
-    update({
+    changeStep(() => update({
       ...g,
       next,
       nextAt: g.elapsed,
       skipped: skip ? [...g.skipped, shot.stop] : g.skipped,
-    });
+    }));
   }
 </script>
 
@@ -111,6 +127,7 @@
 {/if}
 {#if fieldView}
   <section class="clock">
+    <span class="sr-only" role="status" aria-label="Shot progress">{progress}</span>
     <strong
       >{r.window ? (rehearsal ? 'Rehearsal clock' : 'Outing clock (manual)') : 'Demo clock'} · {r.window
         ? itineraryClock(now)
@@ -140,7 +157,7 @@
     {#if !g.started}
       <button class="primary" on:click={startGuide}>{rehearsal ? 'Start rehearsal' : 'Start outing'}</button>
     {:else if g.finished || !shot}
-      <h2>{g.finished ? 'Finished early' : 'Shot list complete'}</h2>
+      <h2 tabindex="-1" bind:this={stepHeading}>{g.finished ? 'Finished early' : 'Shot list complete'}</h2>
       <p>
         {r.back
           ? 'Allow ' + r.back + ' min to return.'
@@ -175,14 +192,14 @@
           >
           Shots at risk · {budget.lost.join(', ')}. {#if r.back}Return allowance {r.back} min.{/if}
         </p>{/if}
-      <h2>Stop {shot.stop} · Shot {(previous ?? g.next) + 1} · {shot.title}</h2>
+      <h2 tabindex="-1" bind:this={stepHeading}>Stop {shot.stop} · Shot {(previous ?? g.next) + 1} · {shot.title}</h2>
       <p>{shot.cue}</p>
       <p>Record {shot.take} sec. {shot.fallback}</p>
       <div class="actions">
-        {#if (previous ?? g.next) > 0}<button on:click={() => (previous = (previous ?? g.next) - 1)}
+        {#if (previous ?? g.next) > 0}<button on:click={() => changeStep(() => (previous = (previous ?? g.next) - 1))}
             >Back</button
           >{/if}
-        {#if previous != null}<button on:click={() => (previous = undefined)}
+        {#if previous != null}<button on:click={() => changeStep(() => (previous = undefined))}
             >Return to current shot</button
           >
         {:else}
@@ -190,7 +207,7 @@
           >
           <button on:click={() => advance(true)}>Skip stop</button>
         {/if}
-        <button on:click={() => update({ ...g, finished: true })}>Finish early</button>
+        <button on:click={() => changeStep(() => update({ ...g, finished: true }))}>Finish early</button>
       </div>
     {/if}
     {#if g.skipped.length}<p>Skipped stops · {g.skipped.join(', ')}</p>{/if}
@@ -226,15 +243,18 @@
   {#if !fieldView}<button class="primary" disabled={b.aerial || r.status !== 'Eligible'} on:click={choose}
       >Choose this plan</button
     >{/if}
-  {#if !g.savedAt && (fieldView || b.aerial)}<button disabled={saving} on:click={save}
-      >{saving ? 'Saving…' : b.aerial ? 'Save as a study' : 'Save on this device'}</button
+  {#if fieldView || b.aerial}<button aria-disabled={saving || Boolean(g.savedAt)}
+      tabindex={g.savedAt ? -1 : undefined} on:click={() => !saving && !g.savedAt && save()}
+      >{g.savedAt ? 'Saved on this device' : saving ? 'Saving…' : b.aerial ? 'Save as a study' : 'Save on this device'}</button
     >{/if}
   {#if !b.aerial}<button on:click={() => window.print()}>Print guide</button>{/if}
 </div>
-{#if g.savedAt}<p>
-    {cached ? 'Offline guide and illustrations cached.' : 'Offline cache unconfirmed.'} Browser storage
-    may be cleared. Keep a print copy.
-  </p>{/if}
+<div role="status" aria-label="Save status">
+  {#if g.savedAt}<p>
+      {cached ? 'Offline guide and illustrations cached.' : 'Offline cache unconfirmed.'} Browser storage
+      may be cleared. Keep a print copy.
+    </p>{/if}
+</div>
 {#if fieldView}<button class="link" on:click={() => (sampleOpen = !sampleOpen)}
     >{sampleOpen ? 'Hide sample' : 'Review sample and shots'}</button
   >{/if}
@@ -269,6 +289,8 @@
   h2 {
     margin-top: 18px;
   }
+  button[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media screen {
     .fold {
       display: none;

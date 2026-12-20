@@ -1,17 +1,18 @@
 import type { Point } from './location';
+import { words } from './language';
 
 export const subjects = {
-  texture: 'A texture or small detail',
-  light: 'Light and shadow',
-  object: 'An everyday object',
-  landscape: 'A natural landscape',
+  texture: words('en','texture'),
+  light: words('en','light'),
+  object: words('en','object'),
+  landscape: words('en','landscape'),
 } as const;
 export type Subject = keyof typeof subjects;
 export function isSubject(s: string): s is Subject { return Object.hasOwn(subjects,s); }
 
 export const treatments = [
-  { id: 'W1', title: 'Start close', synopsis: 'Begin with one detail, then reveal a little context.' },
-  { id: 'W2', title: 'Start wide', synopsis: 'Set the visual rhythm first, then settle on a detail.' },
+  { id: 'W1', title: words('en','W1'), synopsis: words('en','W1desc') },
+  { id: 'W2', title: words('en','W2'), synopsis: words('en','W2desc') },
 ] as const;
 type Treatment = (typeof treatments)[number];
 export type StudyDraft = Readonly<{ id: symbol; revision: number; a: Readonly<Point>; b: Readonly<Point> }>;
@@ -25,9 +26,9 @@ type Framing = 'Close'|'Medium'|'Wide';
 export type Beat=Readonly<{start:number;end:number;frame:Framing;note:string}>;
 export type Prepared = Readonly<Treatment & { subject: Subject; timeline: readonly Beat[] }>;
 const notes:Record<Framing,string>={
-  Close:'Use a simple frame with one shape carrying the attention.',
-  Medium:'Leave negative space around the subject and keep the frame still.',
-  Wide:'Use more context without assuming any landmark, viewpoint or sightline.',
+  Close:words('en','closeNote'),
+  Medium:words('en','mediumNote'),
+  Wide:words('en','wideNote'),
 };
 export function prepareSelection(ids:readonly string[],subject:string):readonly Prepared[]|undefined {
   if(!isSubject(subject)||ids.length===0||ids.length>3||new Set(ids).size!==ids.length)return;
