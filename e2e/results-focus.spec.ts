@@ -1,12 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { activateByKeyboard } from './keyboard';
 
 for (const [width, height] of [[320, 256], [390, 844], [1366, 768]]) {
   test(`Find shots reveals and focuses the results heading at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/?demo=four');
-    const find = page.getByRole('button', { name: 'Find shots', exact: true });
-    await find.focus();
-    await page.keyboard.press('Enter');
+    await activateByKeyboard(page, 'Find shots');
 
     const heading = page.getByRole('heading', { name: 'Choose up to 3 ideas', exact: true });
     await expect(heading).toBeFocused();
@@ -22,16 +21,12 @@ for (const [width, height] of [[320, 256], [320, 480], [390, 844], [1366, 768]])
   test(`Change selection restores visible keyboard focus at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/?demo=four');
-    const activate = async (label: string) => {
-      await page.getByRole('button', { name: label, exact: true }).focus();
-      await page.keyboard.press('Enter');
-    };
-    await activate('Find shots');
+    await activateByKeyboard(page, 'Find shots');
     const checkedIdea = page.locator('#idea-B');
     await checkedIdea.focus();
     await page.keyboard.press('Space');
-    await activate('Analyse 1 idea');
-    await activate('Change selection');
+    await activateByKeyboard(page, 'Analyse 1 idea');
+    await activateByKeyboard(page, 'Change selection');
 
     await expect(checkedIdea).toBeChecked();
     await expect(checkedIdea).toBeFocused();
