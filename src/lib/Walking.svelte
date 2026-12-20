@@ -11,7 +11,7 @@
 </script>
 
 <section aria-label="Mapped walk">
-  <strong>Mapped walk · Kraków</strong>
+  <strong>Mapped walk · {walk.city ?? 'Kraków'}</strong>
   <p>Start · {walk.start} ({coords(walk.legs[0].points[0])})</p>
   {#each walk.legs as leg}
     <div class="leg">
@@ -32,7 +32,7 @@
     >Map snapshot {walk.revision} ·
     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer"
       >© OpenStreetMap contributors</a
-    > · ODbL 1.0. Estimate at 60 m/min. Allow the slower time rounded up. Shared sections use the slower
+    > · ODbL 1.0. {walk.city === 'Krynica Morska' ? 'Paving estimated at 60 m/min; soft sand at 40 m/min. Neither pace was field measured.' : 'Estimate at 60 m/min.'} Allow the slower time rounded up. Shared sections use the slower
     report. No live closure feed or verified sightlines.</small
   >
   {#if walk.report}

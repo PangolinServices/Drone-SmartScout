@@ -85,7 +85,9 @@ test('older local saved crop reopens offline with current art and original shot 
     const keys = await caches.keys();
     for (const key of keys.filter((k) => k.startsWith('smartscout-'))) {
       const entries = await (await caches.open(key)).keys();
-      if (entries.filter((r) => new URL(r.url).pathname.startsWith(prefix)).length === 6) return true;
+      const paths = new Set(entries.map(r => new URL(r.url).pathname));
+      if (['Shutters.webp', 'Arch.webp', 'Skyline.webp', 'Square.webp', 'Tower.webp', 'Glass.webp', 'Coast.svg']
+        .every(file => paths.has(prefix + file))) return true;
     }
     return false;
   }, art);

@@ -1,0 +1,102 @@
+{
+  "credit": "© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright",
+  "revision": "2026-12-20",
+  "ways": {
+    "25941601": {
+      "version": 15,
+      "updated": "2025-08-11T15:29:11Z",
+      "nodes": [
+        "4313595699",
+        "8997097428",
+        "9021101264",
+        "1573371978",
+        "6587085059",
+        "6313094119",
+        "13063722701",
+        "282972626"
+      ],
+      "tags": {
+        "bicycle": "yes",
+        "highway": "footway",
+        "name": "Wejście 24",
+        "smoothness": "good",
+        "source": "Eurpean Urban Atlas",
+        "surface": "paving_stones"
+      }
+    },
+    "972505809": {
+      "version": 1,
+      "updated": "2021-08-12T08:57:38Z",
+      "nodes": [
+        "282972626",
+        "9000818057"
+      ],
+      "tags": {
+        "highway": "path",
+        "name": "Wejście 24",
+        "surface": "sand"
+      }
+    }
+  },
+  "nodes": {
+    "4313595699": {
+      "version": 4,
+      "lat": 54.3866177,
+      "lon": 19.4451568,
+      "tags": {
+        "crossing": "uncontrolled",
+        "crossing:island": "no",
+        "highway": "crossing",
+        "tactile_paving": "no"
+      }
+    },
+    "8997097428": {
+      "version": 2,
+      "lat": 54.3866565,
+      "lon": 19.4451383,
+      "tags": {}
+    },
+    "9021101264": {
+      "version": 1,
+      "lat": 54.3867069,
+      "lon": 19.4452197,
+      "tags": {}
+    },
+    "1573371978": {
+      "version": 4,
+      "lat": 54.3868199,
+      "lon": 19.4449079,
+      "tags": {}
+    },
+    "6587085059": {
+      "version": 3,
+      "lat": 54.3869284,
+      "lon": 19.4446237,
+      "tags": {}
+    },
+    "6313094119": {
+      "version": 1,
+      "lat": 54.3872911,
+      "lon": 19.443637,
+      "tags": {}
+    },
+    "13063722701": {
+      "version": 1,
+      "lat": 54.3876834,
+      "lon": 19.4432101,
+      "tags": {}
+    },
+    "282972626": {
+      "version": 1,
+      "lat": 54.3877152,
+      "lon": 19.4431754,
+      "tags": {}
+    },
+    "9000818057": {
+      "version": 1,
+      "lat": 54.3878512,
+      "lon": 19.4430635,
+      "tags": {}
+    }
+  }
+}

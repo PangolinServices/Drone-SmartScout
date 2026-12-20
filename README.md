@@ -31,7 +31,7 @@ permission to fly.
 
 ## Quick start
 
-With Node.js 22.16 and npm 10.9, run the following in a terminal.
+With Node.js 22.17 or newer and npm 10.9, run the following in a terminal.
 No account, API key or external map service is needed.
 
 ```sh
@@ -45,6 +45,8 @@ Open [the Kraków example](http://localhost:5173/?demo=krakow). If Vite
 prints a different port, use that address and choose **Try this example**.
 
 To try the mapped pilot, open [Kraków · mapped walks](http://localhost:5173/?demo=mapped). Select **A** and analyse it. Before you choose that outing, it needs a dated access report. The [walkthrough](docs/milestone-2.md#try-the-walking-pilot-locally) uses a clearly marked synthetic report.
+
+For a quieter example, open [Krynica Morska · mapped walk](http://localhost:5173/?demo=coast). The [Wejście 24 walk](docs/coastal-walk.md) has two edits: follow the paved approach onto sand, or stay on paving if the sand section is unsuitable. Each needs its own scout report.
 
 ## One morning in Kraków
 

@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { Guide } from './saved';
   import { remaining } from './saved';
+  import Airspace from './Airspace.svelte';
   import Daylight from './Daylight.svelte';
   import { currentLight, finishLight, lightLabels } from './daylight';
   import { itineraryClock, minute } from './local-time';
@@ -12,14 +14,43 @@
     autoplay: boolean,
     offline: boolean,
     cached: boolean;
-  export let update: (v: Guide) => void, save: () => void, choose: () => void;
+  export let update: (v: Guide) => void, save: () => void, choose: () => void, editDeparture: () => void;
   let previous: number | undefined;
   $: r = g.result;
   $: b = g.brief;
   $: budget = remaining(g);
   $: shot = r.shots[previous ?? g.next];
-  $: ended = Boolean(r.window && Date.now() >= r.window.deadline);
-  $: rehearsal = Boolean(r.walk && (g.savedAt || offline || ended));
+  let wall = Date.now();
+  // Refresh at civil-minute boundaries and on return from a suspended tab.
+  onMount(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function refresh() {
+      clearTimeout(timer);
+      wall = Date.now();
+      timer = setTimeout(refresh, minute - wall % minute);
+    }
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', refresh); };
+  });
+  const missedDeparture = (at: number) => Boolean(g.result.window && !g.started && at >= g.result.window.start + minute);
+  function rehearsalAt(at: number) {
+    return Boolean(g.result.walk && (g.savedAt || offline || !g.result.window ||
+      at >= g.result.window.deadline || missedDeparture(at) || g.startedAsRehearsal));
+  }
+  $: ended = Boolean(r.window && wall >= r.window.deadline);
+  $: late = Boolean(r.window && !g.started && wall >= r.window.start + minute);
+  $: rehearsal = Boolean(r.walk && (g.savedAt || offline || !r.window || ended || late || g.startedAsRehearsal));
+  function startGuide() {
+    // A click can be delivered before the wall-clock timer or visibility event.
+    // Do not convert a click on "Start outing" into an implicit rehearsal.
+    const before = rehearsal;
+    const at = Date.now();
+    const mustRehearse = rehearsalAt(at);
+    wall = at;
+    if (mustRehearse && !before) return;
+    update({ ...g, started: true, startedAsRehearsal: mustRehearse });
+  }
   $: now = (r.window?.start ?? 0) + budget.elapsed * minute;
   $: nextLight = (() => {
     if (!r.daylight || !budget.stop || !budget.left || budget.cut) return;
@@ -59,6 +90,9 @@
   </p>{/if}
 {#if r.walk}
   <Daylight evidence={r.daylight} returns={b.returnTrip} saved={Boolean(g.savedAt)} {ended} fallback={g.idea.condition} />
+  {#if late}<p>The planned departure minute has passed. These are rehearsal minutes, not time left for a live outing. Choose a new start and get a fresh access report.</p>
+    <button class="link" on:click={editDeparture}>Edit departure and recheck</button>
+  {/if}
   {#if rehearsal}<p>Stale · Recheck access and conditions. The scout report is not a live check; use this snapshot to rehearse, not to verify conditions.</p>{/if}
 {:else}
   <p>
@@ -70,12 +104,9 @@
 {#if b.aerial}
   <section>
     <strong>Creative only · {b.model} · {b.packs} pack(s)</strong>
-    <p>{r.reason} {b.notes}</p>
-    <p>
-      Pack estimate {b.endurance ?? 'unknown'} · reserve {b.reserve ?? 'unknown'} · recovery {b.recovery ??
-        'unknown'} min. Review pending. Check the entire area, return, time, height, category, mass and
-      local restrictions in DroneTower. No permission or aircraft control.
-    </p>
+    <p>{r.reason}</p>
+    <p>Pack estimate {b.endurance ?? 'unknown'} · reserve {b.reserve ?? 'unknown'} · recovery {b.recovery ?? 'unknown'} min. No permission or aircraft control.</p>
+    <Airspace brief={b} saved={Boolean(g.savedAt)} interval={b.start + '–' + b.end + ' outing; ' + r.airMinutes + ' min airborne'} />
   </section>
 {/if}
 {#if fieldView}
@@ -107,7 +138,7 @@
       </p>
     {/if}
     {#if !g.started}
-      <button class="primary" on:click={() => update({ ...g, started: true })}>{rehearsal ? 'Start rehearsal' : 'Start outing'}</button>
+      <button class="primary" on:click={startGuide}>{rehearsal ? 'Start rehearsal' : 'Start outing'}</button>
     {:else if g.finished || !shot}
       <h2>{g.finished ? 'Finished early' : 'Shot list complete'}</h2>
       <p>

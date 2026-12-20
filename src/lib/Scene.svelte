@@ -34,6 +34,8 @@
         opacity={index === 0 ? Math.pow(prepared?.progress ?? progress, 5) : index === 1 ? Math.max(0, 1 - t * 9) : 0}
       />
     {/if}
+  {:else if id === 'K' || id === 'P'}
+    <image href={plates + 'Coast.svg'} width="720" height="360" />
   {:else if id === 'B'}
     <image href={plates + 'Arch.webp'} width="720" height="360" />
   {:else if id === 'C'}

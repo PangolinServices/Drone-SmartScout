@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Brief } from './brief';
   import { type Result, type Idea } from './planner';
+  import Airspace from './Airspace.svelte';
   import Daylight from './Daylight.svelte';
   import { itineraryClock, minute } from './local-time';
   import Walking from './Walking.svelte';
@@ -18,16 +19,6 @@
   export let mark: () => void, revise: (b: Brief) => void;
   let proposal = false,
     ground = false;
-  let windowLimit = brief.window,
-    prohibition = brief.prohibited,
-    notes = brief.notes;
-  let height = '',
-    mass = '',
-    category = '',
-    area = '',
-    source = '',
-    checked = '',
-    affected = '2 and 3';
   const clock = (minute: number) =>
     String(8 + Math.floor(minute / 60)).padStart(2, '0') +
     ':' +
@@ -36,25 +27,6 @@
     Math.max(0, Number(brief.start.slice(0, 2)) * 60 + Number(brief.start.slice(3)) - 480) +
     (result?.first ?? idea.first);
   $: airMinutes = result?.airMinutes ?? 0;
-  function review() {
-    revise({
-      ...brief,
-      window: windowLimit ?? null,
-      prohibited: prohibition,
-      notes: [
-        notes,
-        area,
-        height && height + ' m AGL',
-        mass && mass + ' g',
-        category,
-        source,
-        checked,
-        'Shots ' + affected,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    });
-  }
 </script>
 
 <article id={'idea-' + idea.id} tabindex="-1" on:focusin={mark} class:active class:recommended>
@@ -164,63 +136,7 @@
       {/if}
     {/if}
     {#if brief.aerial}
-      <strong
-        >{brief.prohibited
-          ? 'Blocked'
-          : brief.window != null
-            ? 'Limits reported · Recheck'
-            : 'Review needed'} · Sample data, 07:55</strong
-      >
-      {#if brief.notes}<p>{brief.notes}</p>{/if}
-      <details>
-        <summary>Review inputs</summary>
-        <p>
-          Fictional field, Poland · 19 Dec 2026 · {clock(arrival + 15)}–{clock(
-            arrival + 15 + airMinutes,
-          )} local (illustrative). Verify the whole area, return, time, height, category and actual mass.
-          No flight permission.
-        </p>
-        <p>
-          Check zones, notices, site consent, people and visibility. Handle notification, any
-          mission approval and Check-In separately. Monitor messages and close Check-In after
-          landing. Offline review is pending.
-        </p>
-        <a href="https://www.pansa.pl/en/dronetower/" target="_blank" rel="noreferrer"
-          >Review in DroneTower</a
-        >
-        <form on:submit|preventDefault={review}>
-          <label>Proposed area including return<input bind:value={area} /></label>
-          <label
-            >Height above ground (m)<input
-              type="text"
-              inputmode="decimal"
-              bind:value={height}
-            /></label
-          >
-          <label>Actual mass (g)<input bind:value={mass} /></label>
-          <label>Operating category<input bind:value={category} /></label>
-          <label
-            >Reported window (min)<input
-              type="number"
-              min="0"
-              step="any"
-              bind:value={windowLimit}
-            /></label
-          >
-          <label
-            ><input
-              type="checkbox"
-              disabled={brief.demo === 'blocked'}
-              bind:checked={prohibition}
-            /> Prohibition reported</label
-          >
-          <label>Source<input bind:value={source} /></label>
-          <label>Checked at (local)<input type="datetime-local" bind:value={checked} /></label>
-          <label>Affected shots<input bind:value={affected} /></label>
-          <label>Reported constraints<textarea bind:value={notes}></textarea></label>
-          <button>Apply and return to selection</button>
-        </form>
-      </details>
+      <Airspace {brief} {revise} interval={clock(arrival + 15) + '–' + clock(arrival + 15 + airMinutes)} />
       {#if !brief.prohibited && brief.assisted && brief.circle && brief.dronie && brief.window != null && brief.window < airMinutes && brief.window >= airMinutes - 4}
         <p>
           Replace Circle with a ground ending. Allow {airMinutes - 4} min airborne and 4 min for the ground
@@ -322,18 +238,6 @@
   dd {
     font-weight: bold;
     margin: 0;
-  }
-  label {
-    display: block;
-    margin: 10px 0;
-  }
-  input:not([type='checkbox']),
-  textarea {
-    display: block;
-    width: 100%;
-  }
-  input[type='checkbox'] {
-    vertical-align: middle;
   }
   @media (max-width: 1130px) {
     .body {

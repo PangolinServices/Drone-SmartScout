@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import { initialBrief } from '../src/lib/brief';
+import { discover, Planner } from '../src/lib/planner';
+import { mappedWalk } from '../src/lib/walking';
+import { sunPosition } from '../src/lib/daylight';
+
+const brief = initialBrief('coast');
+it('offers two bounded 10-minute coastal walks and never falls back to Kraków', () => {
+  assert.match(brief.place, /Krynica Morska/);
+  assert.equal(brief.total, 60);
+  assert.equal(brief.walk, 10);
+  assert.deepEqual(discover(brief).map(i => i.id), ['K', 'P']);
+  assert.deepEqual(discover({ ...brief, place: 'Krynica-Zdrój' }), []);
+  assert.deepEqual(discover({ ...brief, aerial: true }), []);
+  assert.throws(() => mappedWalk('A', brief));
+  assert.throws(() => mappedWalk('K', initialBrief('mapped')));
+});
+it('budgets connected paved and sand approaches independently with an optional return', () => {
+  const w = mappedWalk('K', brief);
+  assert.match(w.issue, /missing/i);
+  assert.deepEqual(w.legs.map(l => l.key), ['first', 'direct', 'transfer', 'back']);
+  assert.deepEqual(w.legs[0].points.at(-1), w.legs[2].points[0]);
+  assert.deepEqual(w.legs[1].points.slice().reverse(), w.legs[3].points);
+  assert.ok(w.legs[0].metres > 165 && w.legs[0].metres < 200);
+  assert.ok(w.legs[2].metres > 3 && w.legs[2].metres < 100);
+  const paved = mappedWalk('P', brief);
+  assert.deepEqual(paved.legs.map(l => l.key), ['first', 'back']);
+  assert.match(paved.issue, /missing/i);
+  assert.equal(paved.legs[0].metres, w.legs[0].metres);
+  assert.match(w.end, /Korczaka/);
+  assert.match(mappedWalk('K', { ...brief, returnTrip: false }).end, /sand/i);
+});
+it('publishes the three coastal shots only after a recent on-foot report, using local sun', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () => { for (let i=0;i<6;i++) t.mock.timers.tick(250); };
+  const planner = new Planner(brief, 1);
+  assert.deepEqual(planner.trace, []);
+  assert.equal(planner.confirm(['S'], 1), false);
+  assert.equal(planner.confirm(['K'], 1), true); settle();
+  assert.equal(planner.results[0].status, 'Check failed');
+  const obs = { date: brief.date, checked: '07:55', access: 'open' as const, times: {} };
+  planner.observe('K', { ...obs, times: { direct: 11 } }); settle();
+  assert.equal(planner.results[0].status, 'Blocked');
+  assert.match(planner.results[0].reason, /stop 2/i);
+  planner.observe('K', obs); settle();
+  const r = planner.results[0];
+  assert.equal(r.status, 'Eligible'); assert.equal(r.sample, true); assert.equal(r.shots.length, 3);
+  assert.deepEqual(r.shots.map(s => s.stop), [1,1,2]);
+  assert.ok(r.total <= 60); assert.match(r.shots[2].fallback, /water|sand/i);
+  const p = r.daylight!; assert.equal(p.point.lat, r.walk!.legs[0].points[0][0]);
+  assert.ok(Math.abs(p.stops[0].opening.elevation - sunPosition(p.point, p.stops[0].filmFrom).elevation) < 0.001);
+  assert.equal(r.clips?.flat().length, 360);
+});

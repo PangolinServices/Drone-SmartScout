@@ -1,5 +1,5 @@
 import { mappedWalk, minutes, type Observation, type Walk } from './walking';
-import { field, square, type Brief } from './brief';
+import { coast, field, square, isMapped, type Brief } from './brief';
 import { prepareClips, type Clip } from './frames';
 import { daylightForPlan, type Daylight } from './daylight';
 import { outingWindow, type OutingWindow } from './local-time';
@@ -77,7 +77,19 @@ const city: Idea[] = [
 ];
 
 export function discover(b: Brief): Idea[] {
-  if (b.demo === 'mapped' ? b.place !== square || !outingWindow(b) : b.date !== '2026-12-19') return [];
+  if (isMapped(b) ? ![square, coast].includes(b.place) || !outingWindow(b) : b.date !== '2026-12-19') return [];
+  if (b.place === coast) {
+    // Precomputed catalogue hint only; no route, daylight or media work during Browse.
+    return !b.aerial && b.target === 15 && b.walk >= 4 ? [{
+      id: 'K', title: 'Where the paving gives way', first: 4,
+      story: 'Open on a pine detail if visible, follow the change from paving to sand, then look for a quiet horizon.',
+      condition: 'In poor weather, frame a sheltered texture from accessible ground. No sea view or shelter is guaranteed.',
+    }, {
+      id: 'P', title: 'The last strip of paving', first: 4,
+      story: 'Stay on the paved approach. Match a joint in the paving to a line in the trees, or make the whole edit from two stone textures.',
+      condition: 'Paved-only alternative, no sand or water view needed. Requires its own access check; postpone if the paved approach is unsafe.',
+    }] : [];
+  }
   if (b.place === field) {
     return b.target === 15
       ? [
@@ -95,7 +107,7 @@ export function discover(b: Brief): Idea[] {
   }
   if (b.aerial || b.place !== square || ![15, 30].includes(b.target)) return [];
   return city
-    .map((i) => (b.demo === 'mapped' ? { ...i, first: i.id === 'B' ? 1 : 2 } : i))
+    .map((i) => (isMapped(b) ? { ...i, first: i.id === 'B' ? 1 : 2 } : i))
     .filter(
       (i) =>
         i.first <= b.walk &&
@@ -138,6 +150,8 @@ export interface Result {
 }
 
 const rationale: Record<string, string> = {
+  P: 'One viewpoint and no sand section. The shot list uses the paving itself if branches are not visible.',
+  K: 'Two surfaces give the edit a cut even when the horizon disappears.',
   A: 'A quiet reveal in side light, even when the paving is dry.',
   B: 'The dark arch frames both towers from one spot.',
   C: 'A short walk to an unexpected upside-down opening.',
@@ -147,7 +161,7 @@ const rationale: Record<string, string> = {
 
 function check(idea: Idea, b: Brief, quiet: boolean, observation?: Observation): Result {
   const { id } = idea;
-  const route = b.demo === 'mapped' && id !== 'S' ? mappedWalk(id, b, observation) : undefined;
+  const route = isMapped(b) && id !== 'S' ? mappedWalk(id, b, observation) : undefined;
   const window = route && outingWindow(b);
   const first = route?.legs[0].minutes ?? idea.first;
   const sail = id === 'S';
@@ -177,7 +191,7 @@ function check(idea: Idea, b: Brief, quiet: boolean, observation?: Observation):
   const air = work + recovery;
   const filming = sail
     ? [airborne ? air + (mixed ? 4 : 0) : 12]
-    : id === 'A'
+    : id === 'P' ? [20] : id === 'K' ? [10, 12] : id === 'A'
       ? [12, 13]
       : [id === 'B' ? 30 : id === 'C' ? 32 : 27];
   const recording = filming.reduce((t, n) => t + n);
@@ -185,7 +199,7 @@ function check(idea: Idea, b: Brief, quiet: boolean, observation?: Observation):
   const total = first + transfer + setup + recording + back + contingency + (sail ? 23 : 0);
   const breakdown = sail
     ? `10 review + 5 setup and detail + ${airborne ? air + ' airborne (illustrative)' + (mixed ? ' + 4 ground and handoff' : '') : '12 ground filming'} + 13 wrap + 5 contingency`
-    : `${first} walk + 3 setup + ${filming[0]} filming${transfer ? ' + ' + transfer + ' transfer + 13 filming' : ''}${b.returnTrip ? ' + ' + back + ' return' : ' · one-way'} + 5 contingency`;
+    : `${first} walk + 3 setup + ${filming[0]} filming${transfer ? ' + ' + transfer + ' transfer + ' + filming[1] + ' filming' : ''}${b.returnTrip ? ' + ' + back + ' return' : ' · one-way'} + 5 contingency`;
   const result: Result = {
     id,
     first,
@@ -388,7 +402,10 @@ export class Planner {
       }
       if (r.status === 'Check failed') return this.finish(r);
       this.schedule(id, 'Checking light', () => {
-        if (r.window) r.daylight = daylightForPlan(b.date, r.window, r);
+        if (r.window && r.walk) {
+          const [lat, lon] = r.walk.legs[0].points[0];
+          r.daylight = daylightForPlan(b.date, r.window, r, Date.now(), { lat, lon });
+        }
         // Only the simulated 07:55 observation exists in the fixed examples.
         else if (minutes(b.start) > minutes('08:05'))
           return this.finish({
