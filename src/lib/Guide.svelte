@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { Guide } from './saved';
   import { remaining } from './saved';
+  import Daylight from './Daylight.svelte';
+  import { currentLight, finishLight, lightLabels } from './daylight';
+  import { itineraryClock, minute } from './local-time';
+  import Walking from './Walking.svelte';
   import Film from './Film.svelte';
   export let g: Guide;
   export let saving: boolean,
@@ -14,6 +18,20 @@
   $: b = g.brief;
   $: budget = remaining(g);
   $: shot = r.shots[previous ?? g.next];
+  $: ended = Boolean(r.window && Date.now() >= r.window.deadline);
+  $: rehearsal = Boolean(r.walk && (g.savedAt || offline || ended));
+  $: now = (r.window?.start ?? 0) + budget.elapsed * minute;
+  $: nextLight = (() => {
+    if (!r.daylight || !budget.stop || !budget.left || budget.cut) return;
+    const arrive = now + budget.currentWalk * minute;
+    const filmFrom = arrive + budget.setup * minute;
+    const dwell = Math.min(budget.stopDwell, budget.available);
+    return dwell > 0 ? currentLight(r.daylight, { number: budget.stop, arrive, filmFrom, filmUntil: filmFrom + dwell * minute }) : undefined;
+  })();
+  $: finish = r.window && g.started && !g.finished && budget.stop && budget.left && !budget.cut
+    ? now + (budget.walking + budget.setup + Math.min(budget.available, budget.filming) + r.back) * minute
+    : undefined;
+  $: endingLight = finish && r.daylight ? finishLight(r.daylight, finish) : undefined;
   let sampleOpen = autoplay;
   function advance(skip = false) {
     if (!shot) return;
@@ -39,11 +57,16 @@
 {#if g.savedAt}<p>
     Saved snapshot · {new Date(g.savedAt).toLocaleString()} · Recheck before reuse.
   </p>{/if}
-<p>
-  Simulated light and weather · 19 Dec 2026, 07:55. {offline || g.savedAt
-    ? 'Stale · Recheck access and conditions.'
-    : 'Unverified locations.'}
-</p>
+{#if r.walk}
+  <Daylight evidence={r.daylight} returns={b.returnTrip} saved={Boolean(g.savedAt)} {ended} fallback={g.idea.condition} />
+  {#if rehearsal}<p>Stale · Recheck access and conditions. The scout report is not a live check; use this snapshot to rehearse, not to verify conditions.</p>{/if}
+{:else}
+  <p>
+    Simulated light and weather · 19 Dec 2026, 07:55. {offline || g.savedAt
+      ? 'Stale · Recheck access and conditions.'
+      : 'Unverified locations.'}
+  </p>
+{/if}
 {#if b.aerial}
   <section>
     <strong>Creative only · {b.model} · {b.packs} pack(s)</strong>
@@ -58,19 +81,40 @@
 {#if fieldView}
   <section class="clock">
     <strong
-      >Demo clock · 08:{String(budget.deadline - budget.left - 480).padStart(2, '0')} · {budget.left}
+      >{r.window ? (rehearsal ? 'Rehearsal clock' : 'Outing clock (manual)') : 'Demo clock'} · {r.window
+        ? itineraryClock(now)
+        : '08:' + String(budget.deadline - budget.left - 480).padStart(2, '0')} · {budget.left}
       min left</strong
     >
-    <p>
-      Deadline 08:{String(budget.deadline - 480).padStart(2, '0')} local · Best light 08:0{r.first}–08:{String(
-        r.first + 5,
-      ).padStart(2, '0')}
-    </p>
+    {#if r.window}
+      <p>Deadline {itineraryClock(r.window.deadline)} Warsaw time.</p>
+      {#if nextLight}<p>
+        Next stop {nextLight.number} · Estimated filming {itineraryClock(nextLight.filmFrom)}–{itineraryClock(nextLight.filmUntil)} · {lightLabels[nextLight.light]}.
+        {#if nextLight.nearBoundary} Stay flexible at the light transition.{/if}
+      </p>{/if}
+      {#if finish}<p>
+        Revised {r.back ? 'return' : 'finish'} {itineraryClock(finish)} ·
+        Contingency through {itineraryClock(finish + r.contingency * minute)}.
+        {#if endingLight && endingLight !== 'daylight'} {lightLabels[endingLight]} at the finish.{/if}
+      </p>{/if}
+    {:else if r.walk}
+      <p>Original replay deadline 08:{String(budget.deadline - 480).padStart(2, '0')} local. No saved daylight estimate.</p>
+    {:else}
+      <p>
+        Deadline 08:{String(budget.deadline - 480).padStart(2, '0')} local · Best light 08:{String(
+          r.first,
+        ).padStart(2, '0')}–08:{String(r.first + 5).padStart(2, '0')}
+      </p>
+    {/if}
     {#if !g.started}
-      <button class="primary" on:click={() => update({ ...g, started: true })}>Start outing</button>
+      <button class="primary" on:click={() => update({ ...g, started: true })}>{rehearsal ? 'Start rehearsal' : 'Start outing'}</button>
     {:else if g.finished || !shot}
       <h2>{g.finished ? 'Finished early' : 'Shot list complete'}</h2>
-      <p>{r.back ? 'Allow ' + r.back + ' min to return.' : 'Finish at the last stop.'}</p>
+      <p>
+        {r.back
+          ? 'Allow ' + r.back + ' min to return.'
+          : 'Finish at ' + (r.walk?.end ?? 'the last stop') + '.'}
+      </p>
     {:else}
       <div class="actions">
         {#each [1, 5] as n}<button
@@ -83,15 +127,22 @@
         Remaining · {budget.walking} min walking + {budget.setup} setup + {Math.min(
           budget.available,
           budget.filming,
-        )} filming + {budget.reserve} protected for wrap, return and contingency.
+        )} filming + {budget.reserve} protected for {r.back
+          ? 'return and contingency'
+          : budget.wrap
+            ? 'wrap and contingency'
+            : 'contingency'}.
       </p>
       {#if budget.shortfall && !budget.cut}<p>
-          Trim retakes by {budget.shortfall} min to protect the return.
+          Trim retakes by {budget.shortfall} min to protect the {r.back
+            ? 'return'
+            : 'remaining buffer'}.
         </p>{/if}
       {#if budget.cut}<p role="alert">
-          <strong>Finish early. Prioritise return.</strong> Shots at risk · {budget.lost.join(
-            ', ',
-          )}. Return allowance {r.back} min.
+          <strong
+            >Finish early.{r.back ? ' Prioritise return.' : ' Keep the remaining buffer.'}</strong
+          >
+          Shots at risk · {budget.lost.join(', ')}. {#if r.back}Return allowance {r.back} min.{/if}
         </p>{/if}
       <h2>Stop {shot.stop} · Shot {(previous ?? g.next) + 1} · {shot.title}</h2>
       <p>{shot.cue}</p>
@@ -115,6 +166,7 @@
   </section>
 {/if}
 <h2>Walking plan</h2>
+{#if r.walk}<Walking walk={r.walk} date={b.date} />{/if}
 <p>From {b.place} · {r.breakdown} min.</p>
 {#each r.approaches as minutes, i}
   <p>

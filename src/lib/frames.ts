@@ -1,6 +1,10 @@
 import type { Shot } from './shots';
 
-// Native artwork spans 720 by 360 units. A camera is its left, top and width.
+// Saved plans may carry older crops. Keep their shot clocks and regenerate
+// only the display frame if its artwork revision differs from this build.
+export const artVersion = 2;
+
+// Coordinates belong to the illustration, not a physical location.
 type Camera = [number, number, number];
 function view(x: number, y: number, w: number) {
   return [x, y, w, (w * 9) / 16].join(' ');
@@ -11,25 +15,36 @@ function travel(a: Camera, b: Camera, t: number) {
 function camera(key: string, n: number, t: number, quiet: boolean, dry: boolean) {
   switch (key) {
     case 'A':
-      if (!n) return view(121, 165, 148);
-      return n === 1 ? travel([115, 159, 165], [58, 0, 640], t) : view(168, 50, 550);
+      if (!n) return view(83, 148, 153);
+      return n === 1 ? travel([81, 146, 158], [52, 0, 640], t) : view(195, 40, 510);
     case 'B':
-      if (!n) return view(10, 48, 150);
-      if (quiet) return n === 1 ? view(195, 34, 320) : view(154, 22, 400);
+      if (!n) return view(91, 83, 152);
+      if (quiet) return n === 1 ? view(210, 12, 366) : view(189, 19, 402);
       return n === 1
-        ? travel([24, 32, 396], [175, 32, 396], t)
-        : travel([120, 24, 480], [40, 0, 640], t);
+        ? travel([102, 14, 380], [203, 14, 380], t)
+        : travel([121, 13, 506], [40, 0, 640], t);
     case 'C':
-      if (!n) return dry ? view(195, 40, 330) : view(351, 96, 184);
+      if (n === 2) return view(125, 6, 505);
+      if (!n) return dry ? view(196, 34, 234) : view(332, 456, 225);
       return dry
-        ? travel([160, 40, 400], [15, 40, 400], t)
-        : travel([105, 0, 510], [105, -330, 510], t);
+        ? travel([192, 30, 249], [223, 15, 464], t)
+        : travel([326, 452, 237], [125, 6, 505], t);
     case 'D':
-      if (!n) return view(191, 274, 45);
-      return n === 1 ? travel([190, 270, 55], [117, 136, 302], t) : view(4, 58, 635);
+      if (!n) return view(151, 139, 66);
+      return n === 1 ? travel([147, 136, 73], [56, 10, 413], t) : view(16, 8, 602);
     default:
       return view(0, 0, 640);
   }
+}
+
+export function posterAt(id: string, quiet: boolean, dry: boolean, ground: boolean) {
+  const shot = id === 'D' ? 2 : 1;
+  const frame = frameAt(id, shot, 1, quiet, dry, ground);
+  const backdrop =
+    id === 'A' ? view(23, 58, 516)
+    : id === 'C' ? (dry ? view(154, 12, 537) : view(94, 306, 532))
+    : id === 'D' ? view(48, 32, 492) : frame.backdrop;
+  return { ...frame, backdrop };
 }
 
 export function frameAt(
@@ -42,11 +57,10 @@ export function frameAt(
 ) {
   const f = Math.min(1, progress * 1.2);
   const t = f * f * (3 - 2 * f);
-  const backdrop =
-    id === 'C' && index === 2 ? view(144, 28, 426) : camera(id, index, t, quiet, dry);
+  const backdrop = camera(id, index, t, quiet, dry);
   const scale = index === 0 ? 5 : index === 1 ? (ground ? (t < 0.45 ? 4 : 1) : 4 - 3 * t) : 1;
   const opacity = index === 2 && ['A', 'B', 'C'].includes(id) ? Math.min(1, (1 - progress) * 8) : 1;
-  return { t, backdrop, scale, opacity, progress };
+  return { t, backdrop, scale, opacity, progress, artVersion };
 }
 
 export const fps = 24;

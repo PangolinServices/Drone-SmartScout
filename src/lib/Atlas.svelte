@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Walk } from './walking';
   import type { Idea, Result } from './planner';
   export let field = false;
   export let explore = false;
@@ -19,70 +20,121 @@
   };
   $: destination = coords[result?.id ?? 'A'];
   $: stops = result?.approaches.length === 2 ? [destination, [33, 22]] : [destination];
+  function trace(walk: Walk) {
+    const first = walk.legs[0].points;
+    const points = walk.legs.find((l) => l.key === 'direct')?.points ?? first;
+    const [lat, lon] = points[0];
+    const xy = points.map(([y, x]) => [(x - lon) * 71600, (lat - y) * 111200]);
+    const [dx, dy] = xy[xy.length - 1];
+    const scale = Math.min(230 / Math.abs(dx), 100 / Math.abs(dy));
+    const line = xy.map(([x, y]) => [160 + (x - dx / 2) * scale, 80 + (y - dy / 2) * scale]);
+    return {
+      line: line.map((p) => p.join(',')).join(' '),
+      markers: [
+        line[0],
+        line[first.length - 1],
+        ...(first === points ? [] : [line[line.length - 1]]),
+      ],
+    };
+  }
 </script>
 
 <aside class:compact aria-label="Illustrated map">
-  <div class="surface" class:field>
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      {#if field}
-        <path fill="#9abb88" d="M0 0H100V100H0Z" />
-        <path fill="#85ad83" d="M0 15L100 82V92L0 25ZM0 55L65 100H45L0 67Z" />
-        <path fill="none" stroke="#ffe2a8" stroke-width="4" d="M70 -5Q60 55 20 110" />
-        <path fill="#c93424" d="M37 42L50 42L41 29Z" />
-      {:else if result}
-        <polyline
-          points={'51,56 ' +
-            stops.map((s) => s.join(',')).join(' ') +
-            (result.back ? ' 51,56' : '')}
-          stroke="white"
-          stroke-width="1.7"
-          fill="none"
-        />
-        <polyline
-          points={'51,56 ' +
-            stops.map((s) => s.join(',')).join(' ') +
-            (result.back ? ' 51,56' : '')}
-          stroke="#164aca"
-          stroke-width=".8"
-          stroke-dasharray="1.5 1"
-          fill="none"
-        />
-      {/if}
-    </svg>
-    {#if explore}
-      <button
-        class="anchor"
-        aria-label="Pin this sample starting point"
-        on:click={() => {
-          pin();
-          pinned = true;
-        }}
+  {#if result?.walk}
+    {@const path = trace(result.walk)}
+    <div class="surface mapped">
+      <svg
+        viewBox="0 0 320 180"
+        role="img"
+        aria-label="Mapped walking route from S to numbered stops, north up"
       >
-        <strong>{field ? 'Fictional field' : 'Rynek Główny'}</strong>
-        <span>{pinned ? 'Pinned' : 'Start'} · {field ? 'Poland' : 'Kraków'}</span>
-      </button>
-    {/if}
-    {#if !field || explore}<span class="pin" aria-hidden="true"></span>{/if}
-    {#if result}
-      {#each stops as p, i}<span
-          class="marker active"
-          style:left={p[0] + '%'}
-          style:top={p[1] + '%'}>{i + 1}</span
-        >{/each}
-    {:else}
-      {#each ideas as idea}
+        <polyline
+          points={path.line}
+          stroke="#164aca"
+          stroke-width="4"
+          fill="none"
+          stroke-linejoin="round"
+        />
+        {#each path.markers as point, i}
+          <g transform={'translate(' + point.join(' ') + ')'}>
+            <circle r="13" fill={i ? '#164aca' : '#17294b'} stroke="white" stroke-width="2" />
+            <text text-anchor="middle" y="5" font-weight="bold" font-size="14" fill="white"
+              >{i || 'S'}</text
+            >
+          </g>
+        {/each}
+      </svg>
+      <span class="label"
+        >S · Start · North up<br /><a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noreferrer">© OpenStreetMap contributors</a
+        ></span
+      >
+    </div>
+  {:else}
+    <div class="surface" class:field>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {#if field}
+          <path fill="#9abb88" d="M0 0H100V100H0Z" />
+          <path fill="#85ad83" d="M0 15L100 82V92L0 25ZM0 55L65 100H45L0 67Z" />
+          <path fill="none" stroke="#ffe2a8" stroke-width="4" d="M70 -5Q60 55 20 110" />
+          <path fill="#c93424" d="M37 42L50 42L41 29Z" />
+        {:else if result}
+          <polyline
+            points={'51,56 ' +
+              stops.map((s) => s.join(',')).join(' ') +
+              (result.back ? ' 51,56' : '')}
+            stroke="white"
+            stroke-width="1.7"
+            fill="none"
+          />
+          <polyline
+            points={'51,56 ' +
+              stops.map((s) => s.join(',')).join(' ') +
+              (result.back ? ' 51,56' : '')}
+            stroke="#164aca"
+            stroke-width=".8"
+            stroke-dasharray="1.5 1"
+            fill="none"
+          />
+        {/if}
+      </svg>
+      {#if explore}
         <button
-          class="marker"
-          style:left={coords[idea.id][0] + '%'}
-          style:top={coords[idea.id][1] + '%'}
-          class:active={focus === idea.id || selected.includes(idea.id)}
-          aria-label={'Locate ' + idea.title}
-          on:click={() => locate(idea.id)}>{idea.id}</button
+          class="anchor"
+          aria-label="Pin this sample starting point"
+          on:click={() => {
+            pin();
+            pinned = true;
+          }}
         >
-      {/each}
-    {/if}
-    <span class="label">Illustrated map · Not to scale<br />Unverified locations</span>
-  </div>
+          <strong>{field ? 'Fictional field' : 'Rynek Główny'}</strong>
+          <span>{pinned ? 'Pinned' : 'Start'} · {field ? 'Poland' : 'Kraków'}</span>
+        </button>
+      {/if}
+      {#if !field || explore}<span class="pin" aria-hidden="true"></span>{/if}
+      {#if result}
+        {#each stops as p, i}<span
+            class="marker active"
+            style:left={p[0] + '%'}
+            style:top={p[1] + '%'}>{i + 1}</span
+          >{/each}
+      {:else}
+        {#each ideas as idea}
+          <button
+            class="marker"
+            style:left={coords[idea.id][0] + '%'}
+            style:top={coords[idea.id][1] + '%'}
+            class:active={focus === idea.id || selected.includes(idea.id)}
+            aria-label={'Locate ' + idea.title}
+            on:click={() => locate(idea.id)}>{idea.id}</button
+          >
+        {/each}
+      {/if}
+      <span class="label">Illustrated map · Not to scale<br />Unverified locations</span>
+    </div>
+  {/if}
   <button class="collapse" aria-expanded={!compact} on:click={() => (compact = !compact)}
     >{compact ? 'Show map' : 'Hide map'}</button
   >
@@ -99,8 +151,16 @@
   .surface {
     width: 100%;
     height: 100%;
-    background: center / cover url('/art/Square.png');
+    background: center / cover url('/art/atlas-v2/Square.webp');
     position: relative;
+  }
+  .mapped {
+    background:
+      radial-gradient(#bdc9dc 1px, transparent 1px) 0 0 / 18px 18px,
+      #edf2fa;
+  }
+  .mapped svg {
+    height: calc(100% - 44px);
   }
   .field {
     background: none;

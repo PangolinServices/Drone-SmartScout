@@ -11,6 +11,7 @@
     square,
   } from './brief';
 
+  import { outingWindow } from './local-time';
   export let brief: Brief;
   export let find: () => void;
   let form = false;
@@ -55,7 +56,7 @@
   }
   function reset() {
     review = false;
-    brief = initialBrief('krakow');
+    brief = initialBrief(brief.demo === 'mapped' ? 'mapped' : 'krakow');
     conflicts = {};
     locationNote = notice = '';
     editor.focus();
@@ -103,7 +104,15 @@
         'Only Rynek Główny and the fictional field have local examples. Choose a sample start.';
       return;
     }
-    if (brief.date !== '2026-12-19') {
+    if (brief.demo === 'mapped' && brief.place !== square) {
+      notice = 'Mapped walks are only available at Rynek Główny. For the fictional field, choose a separate sample.';
+      return;
+    }
+    if (brief.demo === 'mapped' && !outingWindow(brief)) {
+      notice = 'Choose a valid same-day Warsaw window (2000–2099). Start and end must exist once; avoid the repeated or skipped hour when clocks change.';
+      return;
+    }
+    if (brief.demo !== 'mapped' && brief.date !== '2026-12-19') {
       notice =
         'Only 19 December 2026 has simulated light and access data. Edit the date to continue.';
       return;
@@ -140,6 +149,12 @@
 {/snippet}
 
 <form on:submit|preventDefault={(e) => submit(e.submitter?.getAttribute('value') === 'sample')}>
+  {#if brief.demo === 'mapped' && brief.place === square}
+    <p>
+      <strong>Kraków · Mapped walks</strong><br />Start at the west entrance to the Rynek passage.
+      Mapped paths and offline daylight estimates. Access needs a scout report. Viewpoints and film ideas are illustrative.
+    </p>
+  {/if}
   <h1>What would you like to capture<span>?</span></h1>
   <div class="modes">
     <button type="button" aria-pressed={!form} on:click={() => (form = false)}
@@ -265,7 +280,9 @@
           /></label
         >
       </div>
-      <small>Europe/Warsaw · simulated outing from 08:00 to 08:45 on 19 December 2026.</small>
+      <small>{brief.demo === 'mapped'
+        ? 'Europe/Warsaw · same-day starts and deadlines. Sunlight estimates cannot see local shade or weather.'
+        : 'Europe/Warsaw · simulated outing from 08:00 to 08:45 on 19 December 2026.'}</small>
     </div>
   </details>
   <details open={form}>

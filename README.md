@@ -22,10 +22,12 @@ or look for the skyline in a puddle?
 Drone SmartScout helps filmmakers compare ideas, preview the cuts and
 take a shot list into the field. A phone or camera is enough.
 
-**Milestone 1 is a working prototype.** The nine examples use simulated
-walks, weather and light. The illustrations are placeholders. Aerial
-ideas are studies only. The app cannot control a drone or grant permission
-to fly.
+The nine examples use simulated walks, weather and light. For a different
+kind of check, the [mapped Kraków pilot](docs/milestone-2.md) combines
+three mapped pedestrian routes with a calculation of when the sun is up.
+It cannot tell whether a shutter is in shadow or a passage is open.
+Aerial ideas are studies only: the app neither controls a drone nor grants
+permission to fly.
 
 ## Quick start
 
@@ -41,6 +43,8 @@ npm run dev
 
 Open [the Kraków example](http://localhost:5173/?demo=krakow). If Vite
 prints a different port, use that address and choose **Try this example**.
+
+To try the mapped pilot, open [Kraków · mapped walks](http://localhost:5173/?demo=mapped). Select **A** and analyse it. Before you choose that outing, it needs a dated access report. The [walkthrough](docs/milestone-2.md#try-the-walking-pilot-locally) uses a clearly marked synthetic report.
 
 ## One morning in Kraków
 
@@ -85,7 +89,9 @@ npm run preview
 
 Anyone using that browser profile can reopen saved briefs, notes and
 progress. Delete them under **Saved**. Browsers can evict local data, so
-use **Print guide** for a field copy.
+use **Print guide** for a field copy. After an update, close all SmartScout tabs
+and installed-app windows, then reopen. This lets the new offline version
+replace the previous one.
 
 ## How it works
 
