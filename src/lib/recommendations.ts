@@ -25,6 +25,14 @@ export function knownGroundRestrictionAnchor(point: {lat: number; lon: number} |
   if (coastNodes.some(near)) return coast;
 }
 
+/** Public mapped points for which this device already has a reported ground restriction.
+ * The bundled nodes are not a boundary or permission database. */
+export function reportedGroundNodes(book: RestrictionBook) {
+  const groups=[[square,squareNodes],[coast,coastNodes]] as const;
+  return groups.flatMap(([name,nodes])=>groundBlock(book[name]?.ground)
+      ? nodes.map(([lat,lon])=>({lat,lon})) : []);
+}
+
 export function groundBlock(finding: GroundFinding | undefined) {
   switch (finding) {
     case 'military-or-restricted': return 'This site was reported restricted. No filming recommendations are shown.';

@@ -52,8 +52,9 @@ For a quieter example, open [Krynica Morska · mapped walk](http://localhost:517
 
 From Explore, select **Choose a worldwide location**. Place a start and subject on
 the world overview, enter their coordinates, or search the offline city index.
-Only the bundled walks have mapped pedestrian evidence. Elsewhere, SmartScout
-shows a rough walking allowance, not directions. The [world location study](docs/worldwide.md)
+Only the bundled walks have mapped pedestrian evidence. If you have a GPX recording
+of your own walk, choose **Import a walking track** to inspect its shape and distance
+without uploading it. Otherwise, SmartScout shows a rough allowance, not directions. The [world location study](docs/worldwide.md)
 does not produce a field guide or check airspace. You can compare two
 15-second diagrams for an everyday subject, but they are composition ideas,
 not pictures of the site. No live routing, aviation or access feed is connected.
