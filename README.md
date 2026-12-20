@@ -69,10 +69,13 @@ device. The app does not download one.
 
 English is the default. Choose **Polski** for the [built-in planner](docs/brief-language.md),
 including compare, previews, field guides, saved plans and print. The [World
-atlas](docs/world-language.md) is also available in Polish. This is interface
-localization, not general Polish prompt interpretation or translation of private
-notes or external sources. Switching languages does not change the route,
+atlas](docs/world-language.md) is also available in Polish. The planner can
+suggest fields from a short list of Polish and English ground-planning phrases
+and asks before applying them. It does not interpret general prompts or translate
+private notes or external sources. Switching languages does not change the route,
 time zone, restrictions or saved guide.
+
+[Zacznij tutaj: pierwszy plan po polsku](docs/ZACZNIJ-TUTAJ.pl.md).
 
 See the [Polish brief](docs/screenshots/curated-brief-pl.jpg) and
 [comparison](docs/screenshots/curated-compare-pl.jpg) from the built-in Kraków

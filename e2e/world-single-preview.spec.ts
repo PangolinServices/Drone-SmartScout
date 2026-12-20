@@ -17,11 +17,12 @@ for(const locale of ['en','pl'] as const){
   const play=pl?'Odtwórz podgląd':'Play schematic preview';
   const pause=pl?'Wstrzymaj podgląd':'Pause schematic preview';
 
-  test('one live World preview owns the clock in '+locale,async({page})=>{
+  test('one live World preview owns the clock in '+locale,async({page},info)=>{
     if(pl)await page.emulateMedia({reducedMotion:'reduce'});
     const [a,b]=await openTwo(page,pl);
     if(await page.evaluate(()=>!!navigator.serviceWorker))await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
-    const requests:string[]=[];page.on('request',req=>requests.push(req.url()));
+    const requests:{url:string;method:string;type:string;body:string|null}[]=[];
+    page.on('request',req=>requests.push({url:req.url(),method:req.method(),type:req.resourceType(),body:req.postData()}));
     const aClock=a.locator('.controls span'),bClock=b.locator('.controls span');
     const cardNames=pl?['Od szczegółu do ogółu','Od ogółu do szczegółu']:['Start close','Start wide'];
     for(const [card,name] of [[a,cardNames[0]],[b,cardNames[1]]] as const){
@@ -38,11 +39,29 @@ for(const locale of ['en','pl'] as const){
     const held=await aClock.textContent(), active=await bClock.textContent();
     await expect(bClock).not.toHaveText(active!);
     await expect(aClock).toHaveText(held!);
+    expect(requests).toEqual([]); // Warm Play and handoff must not fetch anything.
+
+    const localeClock=await bClock.textContent();
     await page.getByRole('button',{name:pl?'English':'Polski',exact:true}).click();
-    await expect(b.getByRole('button',{name:pl?'Pause schematic preview':'Wstrzymaj podgląd'})).toBeVisible();
+    const nextPlay=pl?'Play schematic preview':'Odtwórz podgląd';
+    const nextPause=pl?'Pause schematic preview':'Wstrzymaj podgląd';
+    await expect(b.getByRole('button',{name:nextPause})).toBeVisible();
+    await expect(bClock).not.toHaveText(localeClock!);
     await expect(aClock).toHaveText(held!);
     expect(await page.locator('[data-prepared-treatment]').count()).toBe(2);
-    expect(requests).toEqual([]);
+    // Installed Chrome may refresh the favicon on the locale URL update.
+    // Accept zero requests or exactly that single browser request, here only.
+    const localeRequests=requests.splice(0);
+    await info.attach('locale requests',{body:JSON.stringify(localeRequests),contentType:'application/json'});
+    expect(localeRequests).toEqual(localeRequests.length ? [
+      {url:new URL('/mark.svg',page.url()).href,method:'GET',type:'other',body:null},
+    ] : []);
+
+    await a.getByRole('button',{name:nextPlay}).click();
+    await expect(a.getByRole('button',{name:nextPause})).toBeVisible();
+    await expect(b.getByRole('button',{name:nextPlay})).toBeVisible();
+    await expect(aClock).not.toHaveText(held!);
+    expect(requests).toEqual([]); // Resuming in the new locale must also stay local.
     await page.getByRole('link',{name:pl?'Back to Explore':/Wróć do planera/}).click();
     await expect(page.locator('[data-prepared-treatment]')).toHaveCount(0);
     await page.goBack();
