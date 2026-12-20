@@ -77,20 +77,20 @@ export const lightLabels = {
 type Light = keyof typeof lightLabels;
 
 export type TimedStop = { number: number; arrive: number; filmFrom: number; filmUntil: number };
-function stopLight(stop: TimedStop, day: Horizons) {
+function stopLight(stop: TimedStop, day: Horizons, point: Point) {
   const edges = [day.dawn, day.rise, day.set, day.dusk];
   const crossing = edges.some((at) => stop.filmFrom < at && stop.filmUntil >= at);
   const light: Light = crossing ? 'crossing' : lightAt(stop.filmFrom, day);
   const nearBoundary = edges.some((at) => at >= stop.filmFrom - 2 * minute && at <= stop.filmUntil + 2 * minute);
   return {
     ...stop, light, nearBoundary,
-    opening: sunPosition(krakowSun, stop.filmFrom), closing: sunPosition(krakowSun, stop.filmUntil),
+    opening: sunPosition(point, stop.filmFrom), closing: sunPosition(point, stop.filmUntil),
   };
 }
 type Budget = { first: number; setup: number; filming: number[]; transfer: number; back: number; contingency: number };
 
-export function daylightForPlan(date: string, window: OutingWindow, b: Budget, now = Date.now()) {
-  const day = horizons(krakowSun, date);
+export function daylightForPlan(date: string, window: OutingWindow, b: Budget, now = Date.now(), point = krakowSun) {
+  const day = horizons(point, date);
   if (!day || localDate(window.start) !== date || b.filming.length < 1 ||
       ![b.first, b.setup, b.transfer, b.back, b.contingency, ...b.filming].every(n => Number.isFinite(n) && n >= 0)) return;
   let end = window.start;
@@ -98,12 +98,12 @@ export function daylightForPlan(date: string, window: OutingWindow, b: Budget, n
     const arrive = end + (i ? b.transfer : b.first) * minute;
     const filmFrom = arrive + (i ? 0 : b.setup) * minute;
     end = filmFrom + dwell * minute;
-    return stopLight({ number: i + 1, arrive, filmFrom, filmUntil: end }, day);
+    return stopLight({ number: i + 1, arrive, filmFrom, filmUntil: end }, day, point);
   });
   const returnBy = end + b.back * minute;
   const bufferBy = returnBy + b.contingency * minute;
   return {
-    version: solarVersion, date, computedAt: now, day, stops, returnBy, bufferBy, deadline: window.deadline,
+    version: solarVersion, point, date, computedAt: now, day, stops, returnBy, bufferBy, deadline: window.deadline,
     overrun: Math.max(0, (bufferBy - window.deadline) / minute),
     returnLight: lightAt(returnBy, day),
   };
@@ -116,5 +116,5 @@ export function finishLight(saved: Daylight, at: number) {
 
 export function currentLight(saved: Daylight, stop: TimedStop) {
   return saved.version === solarVersion && localDate(stop.filmFrom) === saved.date &&
-    localDate(stop.filmUntil) === saved.date ? stopLight(stop, saved.day) : undefined;
+    localDate(stop.filmUntil) === saved.date ? stopLight(stop, saved.day, saved.point ?? krakowSun) : undefined;
 }

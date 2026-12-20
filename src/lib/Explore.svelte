@@ -8,11 +8,12 @@
     needsFixtureReview,
     reconcile,
     resolvePlace,
-    square,
+    square, coast, isMapped,
   } from './brief';
 
   import { outingWindow } from './local-time';
   export let brief: Brief;
+  export let openTime = false;
   export let find: () => void;
   let form = false;
   let review = false;
@@ -56,7 +57,7 @@
   }
   function reset() {
     review = false;
-    brief = initialBrief(brief.demo === 'mapped' ? 'mapped' : 'krakow');
+    brief = initialBrief(brief.place === coast || brief.demo === 'coast' ? 'coast' : brief.demo === 'mapped' ? 'mapped' : 'krakow');
     conflicts = {};
     locationNote = notice = '';
     editor.focus();
@@ -83,6 +84,8 @@
           Math.abs(coords.latitude - 50.06) < 0.1 && Math.abs(coords.longitude - 19.94) < 0.15;
         locationNote = close
           ? 'Near Kraków. Select Rynek Główny to use the example start.'
+          : Math.abs(coords.latitude - 54.3866) < 0.02 && Math.abs(coords.longitude - 19.4452) < 0.03
+            ? 'Near Krynica Morska. Select the Wejście 24 example start; this does not route from your device.'
           : 'No nearby fixture. Choose a sample location instead.';
       },
       fail,
@@ -99,20 +102,20 @@
       notice = 'Resolve the proposed changes before continuing.';
       return;
     }
-    if (![square, field].includes(brief.place)) {
+    if (![square, field, coast].includes(brief.place)) {
       notice =
-        'Only Rynek Główny and the fictional field have local examples. Choose a sample start.';
+        'Choose a supported start: Rynek Główny, Krynica Morska (Wejście 24), or the fictional field.';
       return;
     }
-    if (brief.demo === 'mapped' && brief.place !== square) {
-      notice = 'Mapped walks are only available at Rynek Główny. For the fictional field, choose a separate sample.';
+    if (isMapped(brief) && ![coast, square].includes(brief.place)) {
+      notice = 'Mapped walks are available at Rynek Główny and Krynica Morska. For the fictional field, choose a separate sample.';
       return;
     }
-    if (brief.demo === 'mapped' && !outingWindow(brief)) {
+    if (isMapped(brief) && !outingWindow(brief)) {
       notice = 'Choose a valid same-day Warsaw window (2000–2099). Start and end must exist once; avoid the repeated or skipped hour when clocks change.';
       return;
     }
-    if (brief.demo !== 'mapped' && brief.date !== '2026-12-19') {
+    if (!isMapped(brief) && brief.date !== '2026-12-19') {
       notice =
         'Only 19 December 2026 has simulated light and access data. Edit the date to continue.';
       return;
@@ -149,7 +152,9 @@
 {/snippet}
 
 <form on:submit|preventDefault={(e) => submit(e.submitter?.getAttribute('value') === 'sample')}>
-  {#if brief.demo === 'mapped' && brief.place === square}
+  {#if brief.place === coast}
+    <p><strong>Krynica Morska · Mapped walk</strong><br />Start at the mapped footway for Wejście 24 on Janusza Korczaka. This is a fixed example start, not a route from an arbitrary pin. The route crosses from paving to sand. A scout must check access, conditions and sightlines.</p>
+  {:else if isMapped(brief) && brief.place === square}
     <p>
       <strong>Kraków · Mapped walks</strong><br />Start at the west entrance to the Rynek passage.
       Mapped paths and offline daylight estimates. Access needs a scout report. Viewpoints and film ideas are illustrative.
@@ -227,10 +232,10 @@
         />
       </label>
       <datalist id="places"
-        ><option value={square}></option><option value={field}></option></datalist
+        ><option value={square}></option><option value={field}></option><option value={coast}></option></datalist
       >
       <div class="choices">
-        {#each [square, field] as place}
+        {#each [square, coast, field] as place}
           <button
             type="button"
             class="link"
@@ -248,7 +253,7 @@
       >
     </div>
   </details>
-  <details open={form}>
+  <details open={form || openTime}>
     <summary
       >{@render icon('date')}
       <div><strong>{date} · {brief.start}–{brief.end}</strong> local</div></summary
@@ -264,7 +269,7 @@
       >
       <div class="pair">
         <label
-          >Start time<input
+          >Start time<input id="outing-start"
             type="time"
             required
             bind:value={brief.start}
@@ -280,7 +285,7 @@
           /></label
         >
       </div>
-      <small>{brief.demo === 'mapped'
+      <small>{isMapped(brief)
         ? 'Europe/Warsaw · same-day starts and deadlines. Sunlight estimates cannot see local shade or weather.'
         : 'Europe/Warsaw · simulated outing from 08:00 to 08:45 on 19 December 2026.'}</small>
     </div>

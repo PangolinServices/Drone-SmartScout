@@ -14,6 +14,12 @@ function travel(a: Camera, b: Camera, t: number) {
 }
 function camera(key: string, n: number, t: number, quiet: boolean, dry: boolean) {
   switch (key) {
+    case 'K':
+      return n === 0 ? view(98, 68, 208)
+        : n === 1 ? travel([98, 68, 208], [172, 116, 416], t) : view(317, 90, 399);
+    case 'P':
+      return n === 0 ? view(89, 310, 80)
+        : n === 1 ? travel([89, 310, 80], [20, 202, 272], t) : view(59, 43, 208);
     case 'A':
       if (!n) return view(83, 148, 153);
       return n === 1 ? travel([81, 146, 158], [52, 0, 640], t) : view(195, 40, 510);
@@ -41,7 +47,8 @@ export function posterAt(id: string, quiet: boolean, dry: boolean, ground: boole
   const shot = id === 'D' ? 2 : 1;
   const frame = frameAt(id, shot, 1, quiet, dry, ground);
   const backdrop =
-    id === 'A' ? view(23, 58, 516)
+    id === 'K' ? view(67, 4, 608) : id === 'P' ? view(20, 202, 272)
+    : id === 'A' ? view(23, 58, 516)
     : id === 'C' ? (dry ? view(154, 12, 537) : view(94, 306, 532))
     : id === 'D' ? view(48, 32, 492) : frame.backdrop;
   return { ...frame, backdrop };

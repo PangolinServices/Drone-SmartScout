@@ -35,6 +35,10 @@ ways 237397734 v17, 23257190 v37, 1527224198 v5, 337145503 v6 and
 1427294724 v3. Walking times, proposed subjects and access reports are
 separate from these map data.
 
+[wejscie24.json](src/lib/wejscie24.json) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The bounded [Krynica Morska extract](https://api.openstreetmap.org/api/0.6/map?bbox=19.425,54.380,19.462,54.395) was retrieved on 20 December 2026. The distributed JSON includes the two complete ways, [25941601 v15](https://www.openstreetmap.org/way/25941601/history/15) and [972505809 v1](https://www.openstreetmap.org/way/972505809/history/1), with ordered node IDs, coordinates, node revisions and original map tags. Contributor metadata, unrelated features and changeset identifiers are not redistributed. The two paths meet at node 282972626. The route descriptions, assumed walking paces and creative framing are not map facts.
+
+The coastal storyboard in `static/art/atlas-v2/Coast.svg` is original project illustration, not a map, photograph, survey or documented view; the project artwork terms above apply.
+
 ## Daylight calculations
 
 Solar positions are computed locally using the [NOAA GML calculation

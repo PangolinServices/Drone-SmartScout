@@ -2,6 +2,7 @@
   import type { Walk } from './walking';
   import type { Idea, Result } from './planner';
   export let field = false;
+  export let coastal = false;
   export let explore = false;
   export let ideas: Idea[] = [];
   export let result: Result | undefined = undefined;
@@ -16,7 +17,7 @@
     B: [74, 39],
     C: [63, 71],
     D: [31, 55],
-    S: [51, 51],
+    S: [51, 51], K: [34, 30], P: [47, 42],
   };
   $: destination = coords[result?.id ?? 'A'];
   $: stops = result?.approaches.length === 2 ? [destination, [33, 22]] : [destination];
@@ -24,10 +25,11 @@
     const first = walk.legs[0].points;
     const points = walk.legs.find((l) => l.key === 'direct')?.points ?? first;
     const [lat, lon] = points[0];
-    const xy = points.map(([y, x]) => [(x - lon) * 71600, (lat - y) * 111200]);
-    const [dx, dy] = xy[xy.length - 1];
-    const scale = Math.min(230 / Math.abs(dx), 100 / Math.abs(dy));
-    const line = xy.map(([x, y]) => [160 + (x - dx / 2) * scale, 80 + (y - dy / 2) * scale]);
+    const xy = points.map(([y, x]) => [(x - lon) * 111200 * Math.cos(lat * Math.PI / 180), (lat - y) * 111200]);
+    const xs = xy.map(p => p[0]), ys = xy.map(p => p[1]);
+    const xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys);
+    const scale = Math.min(230 / Math.max(1, xmax - xmin), 100 / Math.max(1, ymax - ymin));
+    const line = xy.map(([x, y]) => [160 + (x - (xmin + xmax) / 2) * scale, 80 + (y - (ymin + ymax) / 2) * scale]);
     return {
       line: line.map((p) => p.join(',')).join(' '),
       markers: [
@@ -73,7 +75,7 @@
       >
     </div>
   {:else}
-    <div class="surface" class:field>
+    <div class="surface" class:field class:coastal>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {#if field}
           <path fill="#9abb88" d="M0 0H100V100H0Z" />
@@ -109,8 +111,8 @@
             pinned = true;
           }}
         >
-          <strong>{field ? 'Fictional field' : 'Rynek Główny'}</strong>
-          <span>{pinned ? 'Pinned' : 'Start'} · {field ? 'Poland' : 'Kraków'}</span>
+          <strong>{field ? 'Fictional field' : coastal ? 'Wejście 24' : 'Rynek Główny'}</strong>
+          <span>{pinned ? 'Pinned' : 'Start'} · {field ? 'Poland' : coastal ? 'Krynica Morska' : 'Kraków'}</span>
         </button>
       {/if}
       {#if !field || explore}<span class="pin" aria-hidden="true"></span>{/if}
@@ -162,6 +164,7 @@
   .mapped svg {
     height: calc(100% - 44px);
   }
+  .coastal { background: center / cover url('/art/atlas-v2/Coast.svg'); }
   .field {
     background: none;
   }

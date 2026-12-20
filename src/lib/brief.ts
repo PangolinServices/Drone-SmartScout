@@ -1,4 +1,9 @@
+import type { PilotReport } from './airspace';
+
 export const square = 'Rynek Główny, Kraków';
+export const coast = 'Krynica Morska';
+export const coastExample = 'I have 60 minutes in Krynica Morska including return, within a ten-minute walk of the start. Make a quiet ground film about pines, sand and water.';
+export const isMapped = (b: { demo: string; place: string }) => b.demo === 'mapped' || b.demo === 'coast' || b.place === coast;
 export const field = 'Fictional field, Poland';
 export const example =
   'I have 45 minutes around Rynek Główny on Saturday morning. Keep me within a five-minute walk of the square. I’d like a moody short film about Kraków before it wakes up. Find me an angle most people walk past.';
@@ -17,7 +22,7 @@ export function needsFixtureReview(prompt: string) {
       .replace(/[‑–]/g, '-')
       .replace(/\b(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)\b(?=[ -]+min)/g, '#')
       .replace(/\s+/g, ' ');
-  return !['', pattern(example), pattern(sailExample)].includes(pattern(prompt));
+  return !['', pattern(example), pattern(sailExample), pattern(coastExample)].includes(pattern(prompt));
 }
 
 export type Brief = {
@@ -50,25 +55,27 @@ export type Brief = {
   window: number | null;
   prohibited: boolean;
   notes: string;
+  pilotReport?: PilotReport;
   manual?: string[];
 };
 
 export function initialBrief(demo: string): Brief {
+  const coastal = demo === 'coast';
   const sail = ['sail', 'generic', 'blocked'].includes(demo);
   const mini = sail && demo !== 'generic';
   return {
     demo,
-    prompt: sail ? sailExample : demo ? example : '',
-    place: sail ? field : square,
+    prompt: coastal ? coastExample : sail ? sailExample : demo ? example : '',
+    place: coastal ? coast : sail ? field : square,
     date: '2026-12-19',
     start: '08:00',
-    end: '08:45',
-    mood: sail ? 'Quiet' : 'Moody',
-    subject: sail ? 'Red sail' : 'Kraków before it wakes up',
+    end: coastal ? '09:00' : '08:45',
+    mood: coastal ? 'Melancholic' : sail ? 'Quiet' : 'Moody',
+    subject: coastal ? 'Pines, sand and water' : sail ? 'Red sail' : 'Kraków before it wakes up',
     equipment: 'Phone or camera',
     hidden: !sail,
-    walk: sail ? 0 : 5,
-    total: 45,
+    walk: coastal ? 10 : sail ? 0 : 5,
+    total: coastal ? 60 : 45,
     returnTrip: true,
     target: demo === 'long' ? 30 : 15,
     aerial: sail,
@@ -117,6 +124,7 @@ export function resolvePlace(name: string) {
     ['krakow', 'rynek glowny', 'rynek glowny, krakow', 'main market square, krakow'].includes(clean)
   )
     return square;
+  if (['krynica morska','wejscie 24, krynica morska'].includes(clean)) return coast;
   if (['fictional field', 'fictional field, poland'].includes(clean)) return field;
   return name;
 }

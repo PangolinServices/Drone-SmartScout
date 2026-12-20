@@ -28,6 +28,20 @@ type Direction = Pick<Shot, 'title' | 'cue' | 'fallback' | 'allowance' | 'mode'>
 
 function directions(id: string, o: Options): Direction[] {
   switch (id) {
+    case 'P': {
+      const shared = { allowance: '20 min from one spot on the paving', fallback: 'Stay on safe paving. Use a second stone texture instead of a view; postpone if conditions are unsafe.' };
+      return [
+        { ...shared, title: 'Stone joint', cue: 'At the paved end, hold on a joint between stones. Frame a single diagonal with no beach or horizon in view.' },
+        { ...shared, title: 'Across the pattern', cue: 'Without leaving the paving, widen from the joint to the pattern across the path. Settle on a matching diagonal.' },
+        { ...shared, title: 'A quieter line', cue: 'From that same position, look for a pine branch against sky. Match the diagonal and hold. If there is no suitable branch, stay with the rhythm of the paving.' },
+      ];
+    }
+    case 'K':
+      return [
+        { title: 'Pine detail', allowance: '10 min for shots 1–2', cue: 'At the end of the paved footway, frame a low pine bough if one is visible. Hold a needle or cone against a plain background. Leave all plants in place.', fallback: 'If you cannot see a pine, frame the lines of the paving instead.' },
+        { title: 'A change underfoot', allowance: '10 min for shots 1–2', cue: 'From the same position, widen toward the change from paving to sand. Let the line carry the eye into the frame.', fallback: 'If wind or rain makes the wider take impractical, make two steady close shots from accessible ground.' },
+        { title: 'A quiet horizon', stop: 2, allowance: '12 min', cue: 'At the end of the mapped sand section, hold a broad view of water only if visible. Keep the horizon still; do not extend the route in search of a second coast.', fallback: 'If there is no water view, hold on a ripple in the sand. If the sand section is closed or unsafe, do not enter; drop the stop and replan.' },
+      ];
     case 'A':
       return [
         {

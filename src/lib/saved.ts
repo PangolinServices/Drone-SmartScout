@@ -10,6 +10,7 @@ export interface Guide {
   result: Result;
   elapsed: number;
   started: boolean;
+  startedAsRehearsal?: boolean; // Keep a deliberate rehearsal from becoming a live outing.
   next: number;
   nextAt?: number; // elapsed minutes when the checklist last advanced
   skipped: number[];

@@ -1,18 +1,19 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { dev } from '$app/environment';
-  import { initialBrief, field, square, type Brief } from '$lib/brief';
-  import { discover, Planner, type Idea, type Result } from '$lib/planner';
-  import { listPlans, savePlan, removePlan, type Guide } from '$lib/saved';
-  import Explore from '$lib/Explore.svelte';
-  import Atlas from '$lib/Atlas.svelte';
-  import Card from '$lib/Card.svelte';
-  import GuideView from '$lib/Guide.svelte';
+  import { dev } from '$app/env';
+  import { initialBrief, field, square, coast, isMapped, type Brief } from '../lib/brief';
+  import { discover, Planner, type Idea, type Result } from '../lib/planner';
+  import { listPlans, savePlan, removePlan, type Guide } from '../lib/saved';
+  import Explore from '../lib/Explore.svelte';
+  import Atlas from '../lib/Atlas.svelte';
+  import Card from '../lib/Card.svelte';
+  import GuideView from '../lib/Guide.svelte';
   import './style.css';
 
   const demos: Record<string, string> = {
     krakow: 'Kraków at first light',
     mapped: 'Kraków · mapped walks',
+    coast: 'Krynica Morska · mapped walk',
     four: 'Four ideas',
     dry: 'Dry paving',
     barrier: 'Walking barrier',
@@ -32,6 +33,7 @@
     focus = '',
     slow = '',
     failRoute = '';
+  let editingDeparture = false;
   let planner = new Planner(brief, 0),
     guide: Guide | undefined,
     library: Guide[] = [];
@@ -80,7 +82,7 @@
     window.addEventListener('online', network);
     if (!dev && 'serviceWorker' in navigator) {
       navigator.serviceWorker
-        .register('/service-worker.js')
+        .register('/service-worker.js', { type: 'module' })
         .then(() => navigator.serviceWorker.ready)
         .then(() => (cached = true))
         .catch(() => (cached = false));
@@ -115,7 +117,20 @@
     edit();
     planner = new Planner(brief, revision);
   }
+  function editDeparture() {
+    if (!guide) return;
+    const next = structuredClone(guide.brief);
+    planner.cancel();
+    selected = [];
+    guide = undefined;
+    fromLibrary = false;
+    brief = next;
+    revision++;
+    editingDeparture = true;
+    move('explore', 'outing-start');
+  }
   function find(next = brief) {
+    editingDeparture = false;
     planner.cancel();
     brief = next;
     ideas = discover(brief);
@@ -292,6 +307,7 @@
   {#if screen !== 'saved'}
     <Atlas
       field={display.place === field}
+      coastal={display.place === coast}
       explore={screen === 'explore'}
       ideas={shown}
       result={guide?.result}
@@ -299,14 +315,14 @@
       {selected}
       {locate}
       pin={() => {
-        brief.place = display.place === field ? field : square;
+        brief.place = display.place === field ? field : display.place === coast ? coast : square;
         brief.manual = [...new Set([...(brief.manual ?? []), 'place'])];
       }}
     />
   {/if}
   <div id="panel" tabindex="-1">
     {#if screen === 'explore'}
-      {#key revision}<Explore bind:brief find={() => find()} />{/key}
+      {#key revision}<Explore bind:brief openTime={editingDeparture} find={() => find()} />{/key}
     {:else if screen === 'saved'}
       <button class="link" on:click={edit}>Back to Explore</button>
       <h1>Saved on this device</h1>
@@ -353,6 +369,7 @@
           {save}
           {update}
           {choose}
+          {editDeparture}
         />
       {/key}
     {:else}
@@ -361,21 +378,21 @@
         <strong>{brief.place}</strong><button class="link" on:click={edit}>Edit brief</button>
       </div>
       <div class="context">
-        {brief.demo === 'mapped' ? brief.date : '19 Dec 2026'} · {brief.start}–{brief.end} Europe/Warsaw<br />Within {brief.walk} min on foot · {brief.total}
+        {isMapped(brief) ? brief.date : '19 Dec 2026'} · {brief.start}–{brief.end} Europe/Warsaw<br />Within {brief.walk} min on foot · {brief.total}
         min {brief.returnTrip ? 'including return' : 'one-way'} · {brief.target} sec film
       </div>
       {#if screen === 'select'}
         {#if !ideas.length}
           <h2>No matches</h2>
           <p>
-            {brief.demo === 'mapped'
+            {brief.place === coast ? 'Try the 15-second coastal idea with at least four minutes from the start to the first stop. Additional stops are checked after you choose.' : isMapped(brief)
               ? 'Try the mapped Kraków example with a walk of at least one minute.'
               : brief.walk < 2
                 ? 'The nearest first stop needs a 2-minute walk.'
                 : 'Try the Kraków example with a 15-second film and a five-minute walk.'}
           </p>
         {:else}
-          {#if brief.demo === 'mapped' && brief.place === square}
+          {#if isMapped(brief)}
             <p>
               Mapped walks · Access unknown. Confirm an idea to inspect the route and enter a scout
               report. Sunlight is calculated after confirmation; subjects are illustrative.
@@ -409,6 +426,8 @@
                       B: 'Use the curve as a frame inside the frame.',
                       C: 'Let the sky appear below your feet.',
                       D: 'Repeat the dial in the tower silhouette.',
+                      P: 'Find the same diagonal in two different surfaces.',
+                      K: 'Let the paving line become a ripple in sand.',
                       S: 'Match the seam to the edge of the sail.',
                     }[idea.id]}</small
                   >{/if}</span

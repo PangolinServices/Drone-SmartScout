@@ -1,9 +1,10 @@
-/// <reference lib="webworker" />
-import { build, files, prerendered, version } from '$service-worker';
+import { version } from '$app/env';
+import { immutable, assets, prerendered } from '$app/manifest';
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const prefix = 'smartscout-';
 const cacheName = prefix + version;
-const paths = [...new Set([...build, ...files, ...prerendered, '/'])];
+const manifest = [...immutable, ...assets, ...prerendered];
+const paths = [...new Set(['/', ...manifest.map(({ path }) => new URL(path, worker.registration.scope).pathname)])];
 
 worker.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(paths)));
