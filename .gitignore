@@ -31,3 +31,4 @@ node_modules/
 /test-results/
 /blob-report/
 *.log
+/.private-site/
