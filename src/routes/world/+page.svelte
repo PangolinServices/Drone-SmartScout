@@ -5,6 +5,9 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { parsePoint, bundledWalk, localEstimate, searchPlaces, listedName, listedCountry, indexSize, coastExample, blocked, recordedSite, metres, type SiteRecord, type Pin, type Site } from '../../lib/world/location';
   import { knownGroundRestrictionAnchor, restrictionKey, parseRestrictions, updateRestriction, groundBlock, type GroundFinding, type RestrictionBook } from '../../lib/recommendations';
+  import WalkingTrack from '../../lib/world/WalkingTrack.svelte';
+  import { nearRecordedWalk, type ImportedWalk } from '../../lib/world/walking-track';
+  import { reportedGroundNodes } from '../../lib/recommendations';
   import { deviceModel, estimateWithModel, installedModelReady } from '../../lib/world/estimate';
   import Schematic from '../../lib/world/Schematic.svelte';
   import { createStudyDraft, matchesStudy, isSubject, prepareSelection, subjects, treatments, type Prepared, type StudyDraft } from '../../lib/world/creative';
@@ -33,7 +36,12 @@
   let stage:Stage='pins', draft:StudyDraft|undefined, subject='', chosen:string[]=[], prepared:readonly Prepared[]=[];
   let stageHeading:HTMLHeadingElement|undefined;
   async function enter(next:Stage){stage=next;await tick();stageHeading?.focus();}
-  function discardStudy(){draft=undefined;subject='';chosen=[];prepared=[];stage='pins';}
+  // Preview ownership is local to this mounted comparison. Each card retains its own playhead.
+  let activePreview:(()=>void)|undefined;
+  function stopPreview(){const stop=activePreview;activePreview=undefined;stop?.();}
+  function claimPreview(stop:()=>void){if(activePreview!==stop){stopPreview();activePreview=stop;}}
+  function releasePreview(stop:()=>void){if(activePreview===stop)activePreview=undefined;}
+  function discardStudy(){stopPreview();draft=undefined;subject='';chosen=[];prepared=[];stage='pins';}
   function checkDraft(){
     // Re-read local, already granted site reports at each consequential action.
     // Unknown site facts can only yield this creative study, not field guidance.
@@ -59,7 +67,7 @@
   }
   function editStudy(){
     if(!checkDraft())return;
-    chosen=[];prepared=[];void enter('explore');
+    stopPreview();chosen=[];prepared=[];void enter('explore');
   }
   function changePins(){discardStudy();void thenFocusPins();}
   async function thenFocusPins(){await tick();stageHeading?.focus();}
@@ -77,9 +85,26 @@
   const sharedReason = (keys:string[], store:RestrictionBook, failed:boolean) => (failed&&keys.length?'storageMissing' as const:undefined) || keys.map(k=>store[k]?.ground).filter((g):g is GroundFinding=>!!groundBlock(g)).map(g=>reasonKeys[g])[0];
   $: keys=known(a,b);
   $: shared=sharedReason(keys,book,storageFailed);
-  $: withheld=blocked(site)||!!shared;
+  let imported:ImportedWalk|undefined, importEpoch=0;
+  onMount(()=>{
+    const forget=()=>{importEpoch++;imported=undefined;};
+    window.addEventListener('pagehide',forget);
+    return ()=>{window.removeEventListener('pagehide',forget);imported=undefined;};
+  });
+  const importIssue=(track:ImportedWalk|undefined, records:SiteRecord[], reports:RestrictionBook, unavailable:boolean)=>{
+    if(!track)return false;
+    if(unavailable)return true;
+    return records.some(r=>blocked(r.finding)&&nearRecordedWalk(track,r.pin))||
+      reportedGroundNodes(reports).some(p=>nearRecordedWalk(track,p));
+  };
+  $: withheldTrack=importIssue(imported,siteRecords,book,storageFailed);
+  $: withheld=blocked(site)||!!shared||withheldTrack;
+  function canImport(){return !blocked(site)&&!refreshBook();}
+  function replaceTrack(next:ImportedWalk|undefined){
+    imported=next;controller?.abort();controller=undefined;busy=false;ai=undefined;err='';
+  }
   $: walk=!withheld&&a&&b?bundledWalk(a,b):undefined;
-  $: fallback=!withheld&&!walk&&a&&b?localEstimate(a,b):undefined;
+  $: fallback=!withheld&&!imported&&!walk&&a&&b?localEstimate(a,b):undefined;
   $: void probeModel(fallback,withheld);
   async function probeModel(range:unknown, deny:boolean){
     const req=++probeId; modelState='unavailable';if(!range||deny||typeof window==='undefined')return;
@@ -87,7 +112,7 @@
   }
   function refreshBook(){
     try {book=parseRestrictions(localStorage.getItem(restrictionKey));storageFailed=false;}catch{storageFailed=true;}
-    const issue=sharedReason(known(a,b),book,storageFailed);
+    const issue=sharedReason(known(a,b),book,storageFailed)||importIssue(imported,siteRecords,book,storageFailed);
     if(issue){
       const wasStudy=stage!=='pins';clearEvidence();
       if(wasStudy){note='revoked';void thenFocusPins();}
@@ -102,10 +127,10 @@
     clearEvidence();
   }
   function clearEvidence(){rev++;controller?.abort();busy=false;ai=undefined;err='';discardStudy();}
-  function setPin(pin:Pin){clearEvidence(); if(role==='start') a=pin; else b=pin; site=recordedSite(siteRecords,a,b); note=role==='start'?'setStart':'setEnd';notePin=pin;submitted=false;lat='';lon='';q=''; if(role==='start'&&!b)role='subject';}
+  function setPin(pin:Pin){imported=undefined;clearEvidence(); if(role==='start') a=pin; else b=pin; site=recordedSite(siteRecords,a,b); note=role==='start'?'setStart':'setEnd';notePin=pin;submitted=false;lat='';lon='';q=''; if(role==='start'&&!b)role='subject';}
   async function useCoords(){submitted=true;const p=parsePoint(decimalCoordinate(lat,lang),decimalCoordinate(lon,lang));if(!p){note='badCoords';await tick();(latBad?latInput:lonInput).focus();return;}setPin({...p,name:'Coordinate pin'});}
   function mapClick(e:MouseEvent){if(e.detail===0){note='keyboardMap'; return;}const rect=(e.currentTarget as HTMLButtonElement).getBoundingClientRect();const x=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),y=Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height));setPin({lat:+(90-y*180).toFixed(5),lon:+(x*360-180).toFixed(5),name:'Overview pin'});}
-  function demo(){clearEvidence();submitted=false;a={...coastExample[0],name:'Paved footway start',country:'Poland'};b={...coastExample[1],name:'End of mapped sand path',country:'Poland'};site=recordedSite(siteRecords,a,b);note='loaded';}
+  function demo(){imported=undefined;clearEvidence();submitted=false;a={...coastExample[0],name:'Paved footway start',country:'Poland'};b={...coastExample[1],name:'End of mapped sand path',country:'Poland'};site=recordedSite(siteRecords,a,b);note='loaded';}
   function changeSite(e:Event){
     const choice=(e.currentTarget as HTMLSelectElement).value as Site;
     if(!a||!b)return;
@@ -115,6 +140,7 @@
     }else if(blocked(recordedSite(siteRecords,a,b))){
       site=recordedSite(siteRecords,a,b);(e.currentTarget as HTMLSelectElement).value=site;note='previous';
     }else site=choice;
+    if(blocked(site))imported=undefined;
     clearEvidence();
   }
   function correctReport(){
@@ -127,13 +153,13 @@
     controller?.abort();controller=new AbortController();const own=controller, generation=rev;busy=true;err='';
     const timer=setTimeout(()=>own.abort(),12000);
     try {const n=await estimateWithModel(deviceModel(),fallback,own.signal);if(!refreshBook()&&rev===generation&&!own.signal.aborted)ai=n;
-    }catch(e){if(rev===generation)err=own.signal.aborted?'timeout':e instanceof Error && e.message===words('en','modelBad')?'modelBad':e instanceof Error && e.message===words('en','noReady')?'noReady':'modelError';}
-    finally{clearTimeout(timer);if(rev===generation)busy=false;}
+    }catch(e){if(controller===own&&rev===generation)err=own.signal.aborted?'timeout':e instanceof Error && e.message===words('en','modelBad')?'modelBad':e instanceof Error && e.message===words('en','noReady')?'noReady':'modelError';}
+    finally{clearTimeout(timer);if(controller===own&&rev===generation)busy=false;}
   }
   let ready=false, offlineStatus:CopyKey='cachedWait';
   onMount(()=>{lang=worldLanguage(new URL(location.href).searchParams.get('lang'));refreshBook();const storage=(e:StorageEvent)=>{if(e.key===restrictionKey||e.key===null)refreshBook();};window.addEventListener('storage',storage);window.addEventListener('pageshow',refreshBook);window.addEventListener('focus',refreshBook);ready=true;
     if(import.meta.env.PROD && 'serviceWorker' in navigator){navigator.serviceWorker.register('/service-worker.js',{type:'module'}).then(()=>navigator.serviceWorker.ready).then(()=>offlineStatus='cached').catch(()=>offlineStatus='cacheFailed');}return()=>{window.removeEventListener('storage',storage);window.removeEventListener('pageshow',refreshBook);window.removeEventListener('focus',refreshBook);};});
-  onDestroy(()=>{controller?.abort();if(typeof document!=='undefined')document.documentElement.lang='en';});
+  onDestroy(()=>{stopPreview();controller?.abort();if(typeof document!=='undefined')document.documentElement.lang='en';});
 </script>
 <svelte:head>
   <title>{t('title')} · Drone SmartScout</title>
@@ -178,7 +204,7 @@
       {:else}
         <p><button type="button" on:click={editStudy}>{t('editChoices')}</button></p>
         <div class="treatments">
-          {#each prepared as result (result.id)}<Schematic prepared={result} mayPlay={checkDraft} {lang}/>{/each}
+          {#each prepared as result (result.id)}<Schematic prepared={result} mayPlay={checkDraft} {claimPreview} {releasePreview} {lang}/>{/each}
         </div>
       {/if}
     {:else}
@@ -216,10 +242,15 @@
           <select id="site" value={site} on:change={changeSite}>
             {#each ['unknown','no-known-block','military-or-restricted','photography-forbidden','access-closed'] as finding}<option value={finding}>{t(finding as Site)}</option>{/each}
           </select>
-          {#if withheld}<div class="evidence stop"><strong>{t('withheld')}</strong><p>{t(shared||'blocked')}</p>
+          {#if !withheld}{#key rev+':'+importEpoch}
+            <WalkingTrack {lang} {a} {b} walk={imported} allowed={canImport} change={replaceTrack}/>
+          {/key}{/if}
+          {#if withheld}<div class="evidence stop"><strong>{t('withheld')}</strong><p>{withheldTrack&&!shared&&!blocked(site)?(lang==='pl'?'Nie można wykluczyć zgłoszonego ograniczenia na przebiegu śladu.':'A reported restriction along this track cannot be ruled out.'):t(shared||'blocked')}</p>
+            {#if withheldTrack}<button type="button" on:click={()=>replaceTrack(undefined)}>{lang==='pl'?'Usuń wczytany ślad':'Forget imported track'}</button>{/if}
             {#if blocked(site)&&!shared}<button on:click={correctReport}>{t('correct')}</button>{/if}
             {#if shared}<small>{t('sharedBlock')}</small>{/if}
             {#if blocked(site)}{#each keys as key}{#if book[key]?.ground!==site}<button on:click={()=>applyKnown(key)}>{t('apply',{site:key})}</button>{/if}{/each}{/if}</div>
+          {:else if imported}<!-- The local track component displays this evidence, not the fallback. -->
           {:else if walk}<div class="evidence"><strong>{t('mapped')}</strong><p>{t('mappedLength',{n:displayNumber(walk.metres,lang),minutes:displayNumber(walk.minutes,lang)})}</p>
             <small>{t('mappedSource')} · {walk.revision}. {t('near',{n:walk.nearMetres})} <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap contributors</a>. {t('estimatedTime')}</small></div>
           {:else if fallback}<div class="evidence"><strong>{t('unmapped')}</strong><p>{t('straight',{n:displayNumber(fallback.direct,lang),lo:fallback.lo,hi:fallback.hi})}</p>

@@ -7,13 +7,16 @@
   const notes={Close:'closeNote',Medium:'mediumNote',Wide:'wideNote'} as const;
   export let prepared: Prepared;
   export let mayPlay: () => boolean;
+  export let claimPreview: (stop:()=>void) => void;
+  export let releasePreview: (stop:()=>void) => void;
   let seconds=0, playing=false, raf=0, generation=0;
   $: beat=prepared.timeline[Math.min(Math.floor(seconds/5),prepared.timeline.length-1)];
   $: scale=beat.frame==='Close'?1.9:beat.frame==='Medium'?1.25:.72;
-  function pause(){generation++;playing=false;if(raf)cancelAnimationFrame(raf);raf=0;}
+  function pause(){generation++;playing=false;if(raf)cancelAnimationFrame(raf);raf=0;releasePreview(pause);}
   function play(){
     if(!mayPlay())return;
     if(playing){pause();return;}
+    claimPreview(pause);
     if(seconds>=15)seconds=0;
     const tickGeneration=++generation, start=performance.now(), offsetTicks=Math.round(seconds*10);playing=true;
     const frame=(now:number)=>{
