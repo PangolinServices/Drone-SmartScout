@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
+import { activateByKeyboard } from './keyboard';
 
 // A bounding rectangle alone is not enough: a sticky footer can cover an
 // in-viewport checkbox completely while the browser still gives it focus.
@@ -50,11 +51,7 @@ for (const [width, height, enlarged, sticky] of [
     await page.goto('/?demo=four');
     // Set actual root font size rather than a CSS transform/zoom of the page.
     if (enlarged) await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
-    const activate = async (label: string) => {
-      await page.getByRole('button', { name: label, exact: true }).focus();
-      await page.keyboard.press('Enter');
-    };
-    await activate('Find shots');
+    await activateByKeyboard(page, 'Find shots');
     const [a, b, c] = ['A', 'B', 'C'].map((key) => page.locator('#idea-' + key));
     await a.focus();
     await page.keyboard.press('Space');
@@ -68,8 +65,8 @@ for (const [width, height, enlarged, sticky] of [
     await page.keyboard.press('Tab');
     await expectExposedFocus(c);
 
-    await activate('Analyse & compare (3)');
-    await activate('Change selection');
+    await activateByKeyboard(page, 'Analyse & compare (3)');
+    await activateByKeyboard(page, 'Change selection');
     for (const idea of [a, b, c]) await expect(idea).toBeChecked();
     await expect(c).toBeFocused();
     await expect(c).toBeInViewport({ ratio: 1 });

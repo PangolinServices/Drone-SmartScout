@@ -1,13 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-
-async function activateByKeyboard(page: Page, name: string) {
-  const button = page.getByRole('button', { name, exact: true });
-  // Some controls render disabled until the app has hydrated. Enter does not wait.
-  await expect(button).toBeEnabled();
-  await button.focus();
-  await expect(button).toBeFocused();
-  await page.keyboard.press('Enter');
-}
+import { test, expect } from '@playwright/test';
+import { activateByKeyboard } from './keyboard';
 
 for (const [width, height] of [[320, 256], [390, 844], [1366, 768]]) {
   test(`Find shots reveals and focuses the results heading at ${width} × ${height}`, async ({ page }) => {
