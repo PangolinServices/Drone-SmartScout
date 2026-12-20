@@ -39,6 +39,13 @@ separate from these map data.
 
 The coastal storyboard in `static/art/atlas-v2/Coast.svg` is original project illustration, not a map, photograph, survey or documented view; the project artwork terms above apply.
 
+## World overview
+
+The offline overview and city index use [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
+public-domain data. The [source and redistribution record](docs/worldwide.md)
+identifies both extracts and what was changed. The overview is not a street
+map, an official jurisdiction boundary or a source of airspace restrictions.
+
 ## Daylight calculations
 
 Solar positions are computed locally using the [NOAA GML calculation

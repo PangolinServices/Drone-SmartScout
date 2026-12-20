@@ -151,10 +151,11 @@ describe('confirmed analysis', () => {
     }
     assert.equal(run('sail').status, 'Creative only');
     assert.equal(run('sail').shots[1].mode, 'Dronie');
+    assert.ok(run('sail').shots.every(s => !s.cue && !s.fallback && !s.allowance));
     assert.equal(run('sail', { circle: false }).shots[2].mode, undefined);
     assert.match(run('generic').reason, /Duration unverified/);
     assert.equal(run('generic').sample, true);
-    assert.equal(run('blocked').shots.length, 0);
+    assert.equal(run('blocked'), undefined);
     assert.equal(run('blocked', { aerial: false }).status, 'Eligible');
     assert.equal(run('sail', { packs: 2, endurance: 17 }).status, 'Blocked');
     assert.match(run('sail', { window: 11 }).reason, /1 min over/);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { flushSync, onMount, tick } from 'svelte';
   import { dev } from '$app/env';
   import { initialBrief, field, square, coast, isMapped, type Brief } from '../lib/brief';
   import { discover, Planner, type Idea, type Result } from '../lib/planner';
@@ -8,6 +8,8 @@
   import Atlas from '../lib/Atlas.svelte';
   import Card from '../lib/Card.svelte';
   import GuideView from '../lib/Guide.svelte';
+  import Restrictions from '../lib/Restrictions.svelte';
+  import { parseRestrictions, recommendationBlock, restrictionKey, updateRestriction, type RestrictionBook, type SiteRestriction } from '../lib/recommendations';
   import './style.css';
 
   const demos: Record<string, string> = {
@@ -48,6 +50,17 @@
     last = '',
     confirmDelete = '',
     sort = false;
+  let restrictions: RestrictionBook = {};
+  let storedRestrictions: RestrictionBook = {};
+  let sessionRestrictions: RestrictionBook = {};
+  function effectiveRestrictions() {
+    const effective = { ...storedRestrictions };
+    for (const [place, report] of Object.entries(sessionRestrictions))
+      effective[place] = { ...effective[place], ...report };
+    return effective;
+  }
+  $: ruling = recommendationBlock(brief, restrictions[brief.place]);
+  $: guideRuling = guide && recommendationBlock(guide.brief, restrictions[guide.brief.place]);
   $: display = guide?.brief ?? brief;
   $: answers = planner.results;
   $: eligible = answers.filter((r) => r.status === 'Eligible').length;
@@ -58,7 +71,7 @@
       : answers.map((r) => r.id + ' · ' + r.status).join(' / ');
   $: rows = sort ? [...ideas].sort((a, b) => a.first - b.first) : ideas;
   $: shown =
-    screen === 'select'
+    ruling || guideRuling ? [] : screen === 'select'
       ? rows
       : screen === 'compare'
         ? ideas.filter((i) => selected.includes(i.id))
@@ -74,6 +87,42 @@
     const name = new URLSearchParams(location.search).get('demo') ?? '';
     demo = Object.hasOwn(demos, name) ? name : '';
     brief = initialBrief(demo);
+    try {
+      storedRestrictions = parseRestrictions(localStorage.getItem(restrictionKey));
+      restrictions = effectiveRestrictions();
+    } catch {
+      message = 'Site reports cannot be read in this browser.';
+    }
+    function readLatestRestrictions() {
+      try {
+        storedRestrictions = parseRestrictions(localStorage.getItem(restrictionKey));
+      } catch {
+        return; // Do not discard restrictions already known in this tab.
+      }
+      const latest = effectiveRestrictions();
+      let changed = false;
+      for (const place of new Set([...Object.keys(restrictions), ...Object.keys(latest)])) {
+        const previous = restrictions[place];
+        const next = latest[place];
+        if (previous?.flight !== next?.flight || previous?.ground !== next?.ground) changed = true;
+        else if (previous) latest[place] = previous;
+      }
+      if (!changed) return;
+      const before = recommendationBlock(brief, restrictions[brief.place])?.reason;
+      const after = recommendationBlock(brief, latest[brief.place])?.reason;
+      restrictions = latest;
+      // Preserve current selection and results if the effective restriction for them did not change.
+      if (before !== after && (screen === 'select' || screen === 'compare')) find(brief);
+    }
+    const syncRestrictions = (event: StorageEvent) => {
+      if (event.key === restrictionKey || event.key === null) readLatestRestrictions();
+    };
+    // A suspended document may miss a storage event. Commit changes before the print snapshot, too.
+    const recheckBeforePrint = () => flushSync(readLatestRestrictions);
+    window.addEventListener('storage', syncRestrictions);
+    window.addEventListener('focus', readLatestRestrictions);
+    window.addEventListener('pageshow', readLatestRestrictions);
+    window.addEventListener('beforeprint', recheckBeforePrint);
     if (name && !demo) message = 'Unknown demo. Choose an example from Sample data.';
     refresh();
     const network = () => (offline = !navigator.onLine);
@@ -91,6 +140,10 @@
       planner.cancel();
       window.removeEventListener('offline', network);
       window.removeEventListener('online', network);
+      window.removeEventListener('storage', syncRestrictions);
+      window.removeEventListener('focus', readLatestRestrictions);
+      window.removeEventListener('pageshow', readLatestRestrictions);
+      window.removeEventListener('beforeprint', recheckBeforePrint);
     };
   });
   async function move(to: Screen, anchor = '') {
@@ -133,13 +186,49 @@
     editingDeparture = false;
     planner.cancel();
     brief = next;
-    ideas = discover(brief);
+    ideas = discover(brief, restrictions[brief.place]);
     selected = [];
     sort = false;
     slow = failRoute = '';
     last = '';
-    planner = new Planner(brief, ++revision, () => (planner = planner));
+    planner = new Planner(brief, ++revision, () => (planner = planner), restrictions[brief.place]);
     move('select');
+  }
+  function setRestriction(place: string, value: SiteRestriction, flightOnly = false) {
+    try {
+      storedRestrictions = parseRestrictions(localStorage.getItem(restrictionKey));
+      const next = updateRestriction(storedRestrictions, place, flightOnly
+        ? { ...storedRestrictions[place], flight: true } : value);
+      localStorage.setItem(restrictionKey, JSON.stringify(next));
+      storedRestrictions = next;
+      // Do not write an earlier session-only ground report when applying only an airspace report.
+      const ground = sessionRestrictions[place]?.ground;
+      sessionRestrictions = updateRestriction(sessionRestrictions, place, flightOnly && ground ? { ground } : {});
+      restrictions = effectiveRestrictions();
+      return true;
+    } catch {
+      // Failed writes can only add session safeguards. Do not clear any known restriction
+      // or serialize temporary entries on a subsequent action for another place.
+      sessionRestrictions = updateRestriction(sessionRestrictions, place, { ...sessionRestrictions[place], ...value });
+      restrictions = effectiveRestrictions();
+      return false;
+    }
+  }
+  function reportSite(value: SiteRestriction) {
+    const persisted = setRestriction(brief.place, value);
+    brief = { ...brief, prohibited: brief.demo === 'blocked' || Boolean(value.flight) };
+    if (screen !== 'explore') find(brief);
+    message = persisted ? 'Site report saved on this device.' : 'Storage unavailable. Any known restrictions remain in effect for this session.';
+  }
+  function reviseReview(next: Brief) {
+    const persisted = next.prohibited
+      ? setRestriction(next.place, { flight: true }, true)
+      : true;
+    find(next);
+    if (!persisted) message = 'Storage unavailable. Any known restrictions remain in effect for this session.';
+  }
+  function tryGround() {
+    find({ ...brief, aerial: false, assisted: false, flight: null });
   }
   function toggle(id: string) {
     last = id;
@@ -154,6 +243,7 @@
     element?.scrollIntoView({ block: 'center' });
   }
   function confirm() {
+    if (recommendationBlock(brief, restrictions[brief.place])) return;
     planner.slow = slow;
     planner.failRoute = failRoute;
     if (screen !== 'select' || !planner.confirm(selected, revision)) return;
@@ -168,7 +258,7 @@
     if (last) document.getElementById('idea-' + last)?.focus({ preventScroll: true });
   }
   function open(idea: Idea, r: Result, play: boolean, fieldView = false) {
-    if (!r.shots.length || (fieldView && r.status !== 'Eligible')) return;
+    if (recommendationBlock(brief, restrictions[brief.place]) || !r.shots.length || (fieldView && (brief.aerial || r.status !== 'Eligible'))) return;
     autoplay = play;
     fromLibrary = false;
     guide = {
@@ -186,7 +276,7 @@
     move(fieldView ? 'field' : 'film', play ? 'player' : '');
   }
   function choose() {
-    if (guide?.result.status !== 'Eligible') return;
+    if (!guide || guide.brief.aerial || guide.result.status !== 'Eligible' || recommendationBlock(guide.brief, restrictions[guide.brief.place])) return;
     autoplay = false;
     move('field');
   }
@@ -205,7 +295,7 @@
     }
   }
   async function save() {
-    if (!guide || guide.key || saving) return;
+    if (!guide || guide.key || saving || recommendationBlock(guide.brief, restrictions[guide.brief.place])) return;
     saving = true;
     const original = guide;
     try {
@@ -224,6 +314,7 @@
     }
   }
   function update(g: Guide) {
+    if (recommendationBlock(g.brief, restrictions[g.brief.place])) return;
     guide = g;
     if (g.key) persist(g);
   }
@@ -303,8 +394,8 @@
 </header>
 {#if offline}<div role="status" class="notice">Offline · Recheck conditions before reuse</div>{/if}
 {#if message}<div role="alert" class="notice">{message}</div>{/if}
-<main class:explore={screen === 'explore'} class:single={screen === 'saved'}>
-  {#if screen !== 'saved'}
+<main class:explore={screen === 'explore' && !ruling} class:single={screen === 'saved' || Boolean(guideRuling) || Boolean(ruling)}>
+  {#if screen !== 'saved' && !ruling && !guideRuling}
     <Atlas
       field={display.place === field}
       coastal={display.place === coast}
@@ -322,29 +413,35 @@
   {/if}
   <div id="panel" tabindex="-1">
     {#if screen === 'explore'}
+      <a href="/world" style="display:inline-block;margin-bottom:12px">Choose a worldwide location →</a>
       {#key revision}<Explore bind:brief openTime={editingDeparture} find={() => find()} />{/key}
+      <Restrictions place={brief.place} restriction={restrictions[brief.place]} submit={reportSite} />
     {:else if screen === 'saved'}
       <button class="link" on:click={edit}>Back to Explore</button>
       <h1>Saved on this device</h1>
       <p>These are local snapshots. Browser storage can be cleared. Print a copy for the field.</p>
       {#if !library.length}<p>No saved plans yet.</p>{/if}
       {#each library as item (item.key)}
+        {@const blocked = recommendationBlock(item.brief, restrictions[item.brief.place])}
         <section class="box">
+          {#if blocked}<h2>Saved recommendation withheld</h2><p>{blocked.reason}</p>{:else}
           <h2>{item.idea.title}</h2>
           <p>
             {item.result.status} · {item.brief.place} · Saved {new Date(
               item.savedAt,
             ).toLocaleString()}
           </p>
+          {/if}
           <div class="actions">
-            <button
+            {#if !blocked}<button
               on:click={() => {
+                if (recommendationBlock(item.brief, restrictions[item.brief.place])) return;
                 guide = item;
                 autoplay = false;
                 fromLibrary = true;
-                move(item.result.status === 'Eligible' ? 'field' : 'film');
-              }}>{item.result.status === 'Eligible' ? 'Open field guide' : 'Open study'}</button
-            >
+                move(!item.brief.aerial && item.result.status === 'Eligible' ? 'field' : 'film');
+              }}>{!item.brief.aerial && item.result.status === 'Eligible' ? 'Open field guide' : 'Open study'}</button
+            >{/if}
             {#if confirmDelete === item.key}
               <button on:click={() => erase(item.key)}>Confirm delete</button><button
                 on:click={() => (confirmDelete = '')}>Cancel</button
@@ -358,6 +455,7 @@
       <button class="link" on:click={back}
         >{fromLibrary ? 'Back to saved' : 'Back to comparison'}</button
       >
+      {#if guideRuling}<h1>Saved recommendation withheld</h1><p>{guideRuling.reason}</p>{:else}
       {#key screen + guide.idea.id}
         <GuideView
           g={guide}
@@ -371,7 +469,7 @@
           {choose}
           {editDeparture}
         />
-      {/key}
+      {/key}{/if}
     {:else}
       <h1>{screen === 'select' ? 'Choose up to 3 ideas' : heading}</h1>
       <div class="spread">
@@ -382,7 +480,13 @@
         min {brief.returnTrip ? 'including return' : 'one-way'} · {brief.target} sec film
       </div>
       {#if screen === 'select'}
-        {#if !ideas.length}
+        <Restrictions place={brief.place} restriction={restrictions[brief.place]} submit={reportSite} />
+        {#if ruling}
+          <h2>{ruling.kind === 'site' ? 'Recommendations withheld' : 'Aerial recommendations withheld'}</h2>
+          <p>{ruling.reason}</p>
+          {#if ruling.kind === 'aerial'}<button on:click={tryGround}>Try ground shots</button>
+            <p>Separate ground access, site rules and photography restrictions still apply.</p>{/if}
+        {:else if !ideas.length}
           <h2>No matches</h2>
           <p>
             {brief.place === coast ? 'Try the 15-second coastal idea with at least four minutes from the start to the first stop. Additional stops are checked after you choose.' : isMapped(brief)
@@ -510,7 +614,7 @@
             observe={(report) => planner.observe(id, report)}
             retry={() => planner.retry(id)}
             refine={() => planner.refine(id)}
-            revise={(b) => find(b)}
+            revise={reviseReview}
           />
         {/each}
       {/if}

@@ -104,9 +104,9 @@
 {#if b.aerial}
   <section>
     <strong>Creative only · {b.model} · {b.packs} pack(s)</strong>
-    <p>{r.reason}</p>
-    <p>Pack estimate {b.endurance ?? 'unknown'} · reserve {b.reserve ?? 'unknown'} · recovery {b.recovery ?? 'unknown'} min. No permission or aircraft control.</p>
-    <Airspace brief={b} saved={Boolean(g.savedAt)} interval={b.start + '–' + b.end + ' outing; ' + r.airMinutes + ' min airborne'} />
+    <p><strong>Aerial instructions unavailable</strong></p>
+    <p>Official review unresolved. This fictional storyboard shows an edit, not a way to fly it.</p>
+    <Airspace brief={b} saved={Boolean(g.savedAt)} interval={b.start + '–' + b.end + ' outing'} />
   </section>
 {/if}
 {#if fieldView}
@@ -196,7 +196,7 @@
     {#if g.skipped.length}<p>Skipped stops · {g.skipped.join(', ')}</p>{/if}
   </section>
 {/if}
-<h2>Walking plan</h2>
+{#if !b.aerial}<h2>Walking plan</h2>
 {#if r.walk}<Walking walk={r.walk} date={b.date} />{/if}
 <p>From {b.place} · {r.breakdown} min.</p>
 {#each r.approaches as minutes, i}
@@ -213,6 +213,7 @@
       ? 'Finish at the start.'
       : 'Finish at stop ' + r.approaches.length + '.'}
 </p>
+{/if}
 {#if !g.savedAt && (fieldView || b.aerial)}
   <p>
     <small
@@ -222,13 +223,13 @@
   </p>
 {/if}
 <div class="actions">
-  {#if !fieldView}<button class="primary" disabled={r.status !== 'Eligible'} on:click={choose}
+  {#if !fieldView}<button class="primary" disabled={b.aerial || r.status !== 'Eligible'} on:click={choose}
       >Choose this plan</button
     >{/if}
   {#if !g.savedAt && (fieldView || b.aerial)}<button disabled={saving} on:click={save}
       >{saving ? 'Saving…' : b.aerial ? 'Save as a study' : 'Save on this device'}</button
     >{/if}
-  <button on:click={() => window.print()}>Print guide</button>
+  {#if !b.aerial}<button on:click={() => window.print()}>Print guide</button>{/if}
 </div>
 {#if g.savedAt}<p>
     {cached ? 'Offline guide and illustrations cached.' : 'Offline cache unconfirmed.'} Browser storage
@@ -240,7 +241,6 @@
 <div class:fold={fieldView && !sampleOpen}>
   {#if !fieldView || sampleOpen}
     <Film
-      packType={b.packType}
       equipment={b.equipment}
       shots={r.shots}
       id={r.id}
