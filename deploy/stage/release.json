@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "source": "reviewed-file",
+  "active_id_sha256": "38acd0f1334221b5f1795d406fced1b9c680f6d7714899e5571c33716d97e9c4",
+  "previous_id_sha256": "ade1792d3a8cabdf2892b0280425761ebbf6e5a95abf9a8c3df5d7282f2f4d35",
+  "active_code_sha256": "a80238dc3d356b2faeeffba41c8db41824b34ac7dcc915a66fd6bd9a865a5063",
+  "previous_code_sha256": "5ac3af9dddfd49856d4e6992f0cf1d8f4e331d00316d2c8e8e6a08ce43fdf4b6",
+  "active_to_previous_number": 1,
+  "module_sha256": "2856faa93c5d8741c627824509efc14e3a16d52ae59b43142f84586f3962904b",
+  "module_size": 89379
+}

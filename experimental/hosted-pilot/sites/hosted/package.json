@@ -1,0 +1,14 @@
+{
+  "name": "smartscout-hosted-private-pilot",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "node --test hosted.test.mjs"
+  },
+  "dependencies": {
+    "oauth4webapi": "3.8.9"
+  }
+}
