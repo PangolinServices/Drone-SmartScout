@@ -1,0 +1,51 @@
+name: Stage reviewed Worker (no traffic)
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smartscout-inactive-worker-stage
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'PangolinServices/Drone-SmartScout' && toJSON(github.event.repository.private) == 'false' && github.ref == 'refs/heads/main' && github.ref_type == 'branch' && github.ref_protected && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --prefix experimental/hosted-pilot/sites/hosted
+      - run: npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --prefix experimental/hosted-pilot/tooling
+      - run: bash experimental/hosted-pilot/verify-build.sh
+      - run: python3 -I -S -B deploy/stage/test_stage.py
+
+  stage:
+    needs: verify
+    environment: smartscout-private-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require this commit to remain the head of public main
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(git -c credential.helper= ls-remote --exit-code origin refs/heads/main | cut -f1)
+          test "$head" = "$GITHUB_SHA"
+      - name: Stage code only (no promotion)
+        env:
+          SCOUT_TOKEN: ${{ secrets.SCOUT_TOKEN }}
+          SCOUT_TARGET: ${{ secrets.SCOUT_TARGET }}
+        run: python3 -I -S -B deploy/stage/stage.py
